@@ -15,3 +15,17 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+Project Development Rules
+
+- Follow the approved project blueprint and the latest decisions documented in "docs/".
+- Treat the actual source code, database schema, migrations, and environment configuration as the implementation source of truth.
+- Use Next.js App Router, TypeScript, and Supabase. Keep the application portable across standard Next.js hosting providers.
+- Read the relevant installed Next.js documentation before implementing or changing framework-specific functionality.
+- Keep secrets and service-role credentials server-side. Never expose them through client components or public environment variables.
+- Enforce authorization on the server and database security through appropriate Supabase RLS policies.
+- Keep public QR resolver responses restricted to the minimum information required.
+- Prefer simple, maintainable implementations. Do not introduce unnecessary dependencies, services, abstractions, or features.
+- Do not change approved business rules, pricing, database architecture, production configuration, or deployment settings without discussing the impact first.
+- Do not claim that code, migrations, tests, or deployments have been executed unless their results have been verified.
+- Before completing a task, report what changed, what was tested, and any remaining limitations.

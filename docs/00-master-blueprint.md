@@ -1,0 +1,763 @@
+# Rupam Barman --- Business QR & Website Platform
+
+## Master Product, Architecture, Operations and Build Blueprint
+
+**Document ID:** RB-BP-MASTER\
+**Version:** 1.0\
+**Status:** Approved initial development blueprint; software implementation not started\
+**Owner:** Rupam Barman\
+**Primary domain:** `rupambarman.com`\
+**Last revised:** 7 December 2026 (IST)\
+**Supersedes:** Earlier internal working drafts\
+**Canonical format:** Markdown in the private GitHub repository
+
+------------------------------------------------------------------------
+
+## Document control
+
+This document is the maintained master reference for product definition,
+commercial model, architecture, operations, security and build
+sequencing. The original Word blueprint is retained as historical source
+material. Version 1.0 is the first consolidated development baseline.
+It records approved decisions and identified technical gates; it does not
+claim that the software has been implemented.
+
+Use these status terms precisely: - **Approved:** accepted project
+baseline. - **Proposed:** recommendation not yet accepted. -
+**Implementation choice:** technical detail to be selected and tested. -
+**Implemented:** present in code or environment. - **Tested:** passed a
+defined test with evidence. - **Production-verified:** tested in the
+live environment.
+
+Never describe planned work as implemented or tested without evidence.
+Record material changes with date, reason, affected section, decision
+owner and status. If code, database or deployed behaviour differs from
+this document, inspect the implementation and reconcile the document.
+
+# 1. Executive summary
+
+The platform is a small, manually operated business system owned by
+Rupam Barman. It supports three initial offerings:
+
+1.  **Basic Google Review QR stand:** acrylic stand with a unique
+    pre-printed platform QR code. Scanning redirects to the business's
+    administrator-verified Google review destination.
+2.  **Smart QR Pro stand:** acrylic stand with a unique pre-printed
+    platform QR code configured to display a database-backed business
+    landing page.
+3.  **Custom business website:** individually designed, mobile-first
+    website for a local business, delivered as a separately managed
+    static website.
+
+Sales are primarily in person. Payments are collected directly and
+recorded manually. Version 1 has no payment gateway, subscriptions or
+automatic customer activation.
+
+Both physical QR products use the same permanent URL pattern under
+`rupambarman.com`: `https://rupambarman.com/q/[id]`. The server
+determines the behaviour. Basic redirects to a stored, verified Google
+review URL; Pro displays the assigned public business page. The QR image
+does not need to change when the destination or Pro profile changes.
+
+This is not an e-commerce marketplace, drag-and-drop website builder or
+general-purpose subscription SaaS. Keep Version 1 small. Prioritize QR
+correctness, scan reliability, access control, privacy and
+recoverability. Do not add features merely because they are technically
+possible.
+
+# 2. Products and commercial model
+
+  ------------------------------------------------------------------------
+  Offering          Working launch price Deliverable      Account
+  ---------------- --------------------- ---------------- ----------------
+  Basic Google                      ₹399 Acrylic stand    No
+  Review QR                              and unique       
+                                         platform QR      
+                                         configured for   
+                                         Google review    
+                                         redirect         
+
+  Smart QR Pro                      ₹999 Acrylic stand    Yes, after
+                                         and unique       manual approval
+                                         platform QR      
+                                         configured for   
+                                         business landing 
+                                         page             
+
+  Custom business                 ₹1,800 Individually     No
+  website                                designed website 
+                                         under agreed     
+                                         hosting terms    
+
+  Website update                    ₹500 One defined      No
+                                         batch of small   
+                                         changes          
+  ------------------------------------------------------------------------
+
+These are approved working launch prices, not net-profit estimates.
+Review margins after stand, printing, packaging, travel, labour,
+delivery, hosting and support costs.
+
+## 2.1 Commercial rules
+
+-   Direct in-person selling is the initial sales channel.
+-   Collect cash/UPI or another agreed direct payment method.
+-   Record orders and reconcile amounts received against actual
+    receipts.
+-   No payment gateway, automated checkout, subscription or recurring
+    billing in Version 1.
+-   Pro access requires explicit administrator approval.
+-   Do not promise unconditional lifetime hosting or guaranteed uptime.
+
+## 2.2 Basic QR
+
+-   QR payload is `https://rupambarman.com/q/[id]`; the Google URL is
+    stored server-side, never encoded directly.
+-   The resolver returns a temporary HTTP 302 or 307 redirect.
+-   Do not use 301. Set explicit no-store/no-cache behaviour.
+-   Admin can correct the stored destination without reprinting.
+-   Basic customers do not need a dashboard.
+-   The service depends on the platform domain, hosting, resolver and
+    destination URL.
+
+## 2.3 Smart QR Pro
+
+-   Pro uses the same QR URL pattern and batch pipeline as Basic.
+-   Scanning displays the assigned public business landing page.
+-   The page may show Google review, WhatsApp, phone, Maps, website and
+    approved public links.
+-   Approved customers may edit only permitted fields in their own
+    profile.
+-   Basic can upgrade to Pro using the same QR ID; admin changes its
+    mode and links the Pro profile.
+-   Inactive businesses show a controlled unavailable state, never
+    another business's destination.
+
+## 2.4 Custom websites and updates
+
+Each website is individually designed, not automatically generated.
+Initial scope: one scrolling page, up to 15 product/service entries and
+up to 15 optimized photographs, subject to written agreement. Extra
+pages, substantial sections, extensive photo work, redesigns,
+integrations and new functionality are separately quoted.
+
+Customers receive no website dashboard/login in Version 1. The proposed
+URL is `rupambarman.com/business/[slug]`, subject to the security gate
+in Section 17.
+
+₹500 covers one clearly described batch of small changes. New pages,
+major layout changes, substantial additions and functionality are
+separately quoted. Corrections required to deliver the agreed original
+scope are not paid post-launch updates.
+
+# 3. Universal pre-printed QR architecture
+
+## 3.1 Identifier and resolver
+
+Every physical stand, Basic and Pro, is pre-printed with a unique
+platform URL under `rupambarman.com`. Generate IDs using a
+cryptographically secure random generator with at least 128 bits of
+entropy. IDs must be non-sequential, URL-safe and not derived from
+customer or business data.
+
+`/q/[id]` looks up the record server-side:
+
+  -----------------------------------------------------------------------
+  Condition                           Behaviour
+  ----------------------------------- -----------------------------------
+  Unknown ID                          Controlled not-found page
+
+  Generated/unassigned                Safe not-activated page
+
+  Assigned but not activated          Safe not-activated page
+
+  Active Basic                        Temporary, non-cacheable redirect
+                                      to approved Google URL
+
+  Active Pro                          Render assigned public business
+                                      page
+
+  Paused                              Controlled paused page
+
+  Retired/voided                      Controlled inactive page
+  -----------------------------------------------------------------------
+
+Never accept a destination from a public query parameter. Store
+destinations server-side. Only authorized administrators can
+assign/change them. Validate HTTPS Google review destinations against
+supported Google URL formats, then require the administrator to open and
+verify the exact destination. Format validation does not prove business
+ownership. Never server-fetch arbitrary user-supplied URLs.
+
+For Basic, use 302/307, not 301, and explicit no-store/no-cache headers.
+Test that destination changes take effect. For Pro, expose only intended
+public fields; never expose email, internal notes, payment data, account
+IDs or admin metadata.
+
+## 3.2 Separate inventory and assignment states
+
+Do not overload one status field with physical print progress and
+business activation.
+
+**Physical inventory state (`inventory_status`):** `generated`,
+`print_ready`, `printed`, `voided`.
+
+**Assignment/operational state (`assignment_status`):** `unassigned`,
+`assigned`, `active`, `paused`, `retired`.
+
+Product mode (`basic` or `pro`) remains null while unassigned. Move to
+`assigned` when linked/configured; move to `active` only after required
+checks. Enforce valid combinations in database constraints and
+server-authorized operations.
+
+Examples: - Unassigned QR cannot have active mode or customer
+destination. - Active Basic requires approved Google destination and
+assignment/order reference. - Active Pro requires the intended Pro
+profile. - Retired/voided items cannot be casually reactivated. - Only
+authorized admin actions can assign, change mode, pause or retire.
+
+## 3.3 Batch and print controls
+
+1.  Create unique QR records.
+2.  Generate one asset per ID.
+3.  Export CSV manifest mapping ID, filename, batch and inventory state.
+4.  Decode-test every asset and confirm the expected URL.
+5.  Reconcile manifest with physical stock.
+6.  Scan physical samples from each print batch on Android and iOS.
+7.  Test realistic sizes, distances, angles and lighting.
+8.  Preserve quiet zone, contrast and error correction.
+9.  Use a centre logo only if applicable brand rules permit it and scan
+    tests pass; plain QR is fallback.
+
+Keep stock reference on manifest/packaging, not over the QR quiet zone.
+
+## 3.4 Basic-to-Pro and domain continuity
+
+A Basic QR upgrades to Pro using the same ID. Admin changes mode, links
+the profile and verifies the page. All printed codes depend on
+`rupambarman.com`, hosting and resolver. Protect registrar access with
+MFA, current payment details and renewal reminders/auto-renewal.
+Maintain DNS recovery contacts, source/database/Storage backups,
+monitoring and a tested recovery procedure. If the domain/service is
+unavailable, printed QR codes cannot reach their destinations; customer
+terms must explain this dependency.
+
+# 4. Sales, orders and fulfilment
+
+The owner demonstrates products in person; customer selects one or more
+offerings; scope and price are agreed; payment is collected; admin
+records the order; QR stock is assigned where applicable; product is
+configured, tested and delivered; Pro approval is a separate step.
+
+Record: - Unique order reference, customer/business name and necessary
+contact details. - Order, expected delivery and delivery dates. -
+Products, quantities and agreed unit prices. - Subtotal/adjustments,
+amount received and outstanding balance. - Payment method and short
+reference/note where useful. - Payment status (pending, partial, paid,
+refunded or cancelled). - Fulfilment status (not started, in progress,
+ready or delivered). - Internal notes.
+
+An order may contain multiple offerings. Use `order_items` to store each
+product code/name snapshot, quantity, agreed unit price and line total.
+This preserves the actual sale even if catalogue prices later change. QR
+records may reference the order and relevant order item. Reconcile every
+physical QR ID to stock and sale.
+
+This is an operational ledger, not a payment gateway or full accounting
+system. Never store card PINs, passwords, OTPs or banking credentials.
+
+# 5. Pro customer access
+
+Registration does not grant access. A Pro account remains pending until
+explicit admin approval.
+
+1.  Customer submits request or admin initiates/invites after sale.
+2.  Request is pending.
+3.  Admin checks order/payment condition and verifies business
+    representation.
+4.  Admin approves or rejects.
+5.  Only approved user with correct role accesses dashboard.
+6.  User edits only permitted fields of their associated business
+    profile.
+
+Use Supabase Auth, initially email/password. Configure email
+verification and recovery before production. Server must check
+authentication, approval and role on every protected operation. Do not
+rely on hidden browser buttons. RLS must protect exposed tables.
+Customers cannot set their own role or approval status. Establish the
+first administrator through a controlled process, never public
+registration. One business per Pro account initially; defer multi-owner
+access until a real need exists.
+
+For lost access or ownership changes, verify the representative through
+known business contact and order records. Record approval, rejection,
+suspension, ownership/access changes and sensitive admin actions.
+
+# 6. Custom website delivery and isolation
+
+Websites are individually designed, manually deployed standalone HTML
+documents with CSS, JavaScript and assets where appropriate. Keep assets
+separated by business, use unique normalized slugs, and never put
+secrets or private customer documents in public directories. Test clean
+URL routing, missing slugs, trailing slash, case handling, caching, 404
+and rollback.
+
+**Security gate:** do not allow unreviewed arbitrary customer JavaScript
+to execute with the same origin/privileges as the platform's
+authenticated application. Before enabling custom scripts, choose a
+separate origin or strictly reviewed markup/approved scripts under an
+enforced Content Security Policy. Different paths on the same host are
+still the same browser origin; a path is not an isolation boundary.
+
+Preview and test every site before publication. Deploy through version
+control. This is a manual service, not customer self-publishing.
+
+# 7. Technology and environments
+
+  -----------------------------------------------------------------------
+  Layer                   Technology              Responsibility
+  ----------------------- ----------------------- -----------------------
+  Application             Next.js App Router +    Public pages, resolver,
+                          TypeScript              Pro pages, dashboards,
+                                                  admin
+
+  Database                Supabase PostgreSQL     QR, business, requests,
+                                                  orders, sites
+
+  Authentication          Supabase Auth           Customer/admin identity
+
+  Storage                 Supabase Storage        Approved logos and
+                                                  profile images
+
+  Hosting                 Vercel                  Application and
+                                                  approved site delivery
+
+  Source control          Private GitHub          Code/document history
+
+  Local development       VS Code, Node.js, npm   Development/testing
+  -----------------------------------------------------------------------
+
+Keep this project isolated from GymDesk24, MyMenu and all other
+projects. Never reuse their folders, repositories, Supabase/Vercel
+projects, environment files, credentials or deployment configuration.
+
+Use a dedicated local folder, private GitHub repository, Vercel project
+and Supabase project. Use a development/staging Supabase environment for
+schema work/testing. Establish a separate production Supabase project
+before real customer data or production operations. If account/plan
+limits prevent this, document a safe alternative; never silently mix
+test and production data.
+
+Keep `.env.local` ignored by Git. Maintain `.env.example` with variable
+names and safe placeholders only. Service-role key is server-only.
+Before deployment, verify terminal directory, Git root/remote, linked
+Vercel project, account/team and environment scope. Use preview
+deployment first. Do not change production domain until verified and
+explicitly approved.
+
+## Recorded local baseline
+
+Local project: `C:\Users\RUPAM BARMAN\Projects\rupam-business-platform`\
+Private repository:
+`https://github.com/myrepo-git/rupam-business-platform.git`\
+Initial commit: `05432ba` ---
+`chore: initialize Rupam Business Platform`
+
+The initial local build and lint checks passed at setup time. Re-check
+current state before changes. At the time of the setup record, no
+Supabase or Vercel project had been confirmed as created.
+
+# 8. Database design baseline
+
+Initial logical tables:
+
+  Table                     Purpose
+  ------------------------- --------------------------------------------
+  `profiles`                Auth user role and approval state
+  `business_profiles`       Smart QR Pro public/editable information
+  `qr_codes`                Universal Basic/Pro physical QR inventory
+  `registration_requests`   Manual Pro onboarding
+  `orders`                  Manual sales, payment and fulfilment
+  `order_items`             Product/quantity/price snapshots per order
+  `business_sites`          Custom website delivery tracking
+
+Add further tables only when justified (for example, a durable audit log
+or general business/customer entity). Avoid unnecessary duplicated
+ownership/contact data.
+
+### `profiles`
+
+Auth user ID, role (customer/administrator), account status
+(pending/approved/rejected/suspended), timestamps. No passwords.
+Role/approval are not user-editable.
+
+### `business_profiles`
+
+Business name/description, logo and approved image references,
+phone/WhatsApp, address/Maps URL, Google review URL, website/social
+links, owner user reference, status and timestamps. Customer edits only
+permitted fields. Public access returns only fields designated public.
+
+### `qr_codes`
+
+Internal key; unique random public ID; print-batch reference;
+`inventory_status`; `assignment_status`; nullable product mode; optional
+Pro business profile; related order/order-item references; approved
+Basic Google review URL; relevant timestamps and audit actor references.
+Add constraints for uniqueness and valid state/mode combinations. Public
+resolver reads only minimum fields.
+
+### `registration_requests`
+
+Business name, requester name, necessary contact details, related order,
+request status, reviewer, decision timestamp and internal notes.
+Requesters cannot set approval/reviewer fields.
+
+### `orders` and `order_items`
+
+Order reference, customer/business details, dates, totals,
+received/outstanding amounts, payment and fulfilment status, notes. Each
+order item snapshots product code/name, quantity, agreed unit price and
+line total. Store only necessary payment reference data.
+
+### `business_sites`
+
+Business/contact reference, unique slug, related order, status
+(planned/in progress/testing/live/paused/retired), deployment and update
+dates, optional source/deployment reference. It tracks the site; it does
+not store source HTML in the database.
+
+### Relationship rules
+
+-   Pro profile references owner through Auth user ID.
+-   Pro QR references intended business profile.
+-   Basic QR references assignment/order and stores approved destination
+    server-side.
+-   Order contains multiple order items.
+-   QR can reference relevant order item for stock reconciliation.
+-   Site references its order and unique slug.
+-   Specify foreign keys, delete behaviour, constraints and indexes in
+    migrations.
+
+# 9. Security and privacy
+
+-   Enable/test RLS on every exposed table.
+-   Test cross-customer access denial.
+-   Check auth, approval and role server-side on protected operations.
+-   Keep service-role key server-side only.
+-   Validate/normalize external URLs.
+-   Validate upload type, size and content; use safe storage
+    paths/access.
+-   Use HTTPS and secure sessions.
+-   Rate-limit registration/login or use equivalent abuse protection.
+-   Use non-guessable QR IDs; no personal data in public URLs.
+-   Audit sensitive admin actions.
+-   Collect only necessary data; publish privacy notice and
+    correction/deletion process subject to applicable retention
+    obligations.
+-   Public pages show only intended fields.
+-   Never expose email, internal notes, payment data, account IDs or
+    admin metadata.
+-   Invite genuine unbiased feedback. Do not review-gate, reward reviews
+    or fabricate review content. Do not claim the platform can prefill
+    review text or select stars automatically. Google controls its
+    service and availability.
+
+# 10. Exception handling
+
+  -----------------------------------------------------------------------
+  Scenario                            Handling
+  ----------------------------------- -----------------------------------
+  Paid but not registered             Admin may invite; Pro remains
+                                      pending until approval
+
+  Registered before payment           Keep pending; no dashboard access
+  verification                        
+
+  Partial/disputed payment            Record actual amount/status; apply
+                                      agreed activation condition
+
+  Profile changes                     Pro edits permitted fields; website
+                                      follows update policy
+
+  Lost account                        Verify via known business contact
+                                      and order records
+
+  Ownership change                    Verify new representative; record
+                                      transfer/revocation
+
+  Business closes/cancels             Pause/retire QR; show inactive
+                                      state
+
+  Deletion request                    Verify; assess retention;
+                                      remove/anonymize where appropriate
+
+  Wrong Basic Google URL              Correct server-side destination,
+                                      reopen/verify, audit and test same
+                                      QR; normally no reprint
+
+  Defective QR symbol/printed URL     Void item, reconcile inventory,
+                                      reprint/reissue
+
+  Slug conflict                       Reject duplicate and agree unique
+                                      slug
+
+  Deployment breaks site              Roll back to known-good deployment
+                                      and investigate
+  -----------------------------------------------------------------------
+
+# 11. Backups and continuity
+
+GitHub/local copies do not back up Supabase data or Storage images.
+Establish recurring database backups appropriate to the plan; back up
+Storage objects separately with paths/associations; securely preserve
+environment configuration; test restoration into staging; use versioned
+migrations and backups before schema changes; maintain deployment
+rollback instructions. A backup is not proven until restoration is
+tested.
+
+# 12. Development phases
+
+  -----------------------------------------------------------------------------------------
+  Phase                   Deliverables                              Exit condition
+  ----------------------- ----------------------------------------- -----------------------
+  0\. Docs/foundation     Documentation, project rules, Git         Docs cross-checked;
+                          baseline, environment and preview setup   local build works;
+                                                                    secrets protected;
+                                                                    development environment
+                                                                    ready
+
+  1\. QR inventory        Schema, secure IDs, QR assets, CSV        Unique IDs; all assets
+                          manifest, safe inactive resolver          decode; manifest
+                                                                    reconciles; safe
+                                                                    inactive states
+
+  2\. Basic assignment    Admin assignment, destination             No open redirect;
+                          verification, Basic redirect              admin-only changes;
+                                                                    no-cache verified;
+                                                                    updates work without
+                                                                    reprint
+
+  3\. Public site         Homepage, services, contact, privacy,     Responsive
+                          terms                                     mobile/desktop review
+
+  4\. Pro backend         Profiles, Auth, RLS, requests, approval,  Pending blocked;
+                          Pro resolver                              cross-account tests
+                                                                    pass; correct public
+                                                                    page
+
+  5\. Customer dashboard  Approved customer edits permitted fields  Own-data access only;
+                                                                    cross-account tests
+                                                                    pass
+
+  6\. Admin operations    QR/business/orders/approvals/audit/site   Admin-only operations
+                          tracking                                  protected and auditable
+
+  7\. Custom sites        Test HTML site, assets, routing and       Site deploys without
+                          isolation                                 session exposure or
+                                                                    breaking other pages
+
+  8\. Production          Security, device, backup/restore and      All acceptance checks
+  readiness               continuity tests                          pass
+
+  9\. Sample gallery      Inspect and publish existing samples      Every sample tested and
+                                                                    accurately represented
+  -----------------------------------------------------------------------------------------
+
+First working QR deliverable is a complete inventory slice, not just an
+image generator: create records, export assets/manifest, decode-test,
+reconcile stock and resolve unassigned IDs safely. Then add admin
+assignment and Basic redirect. Pro follows separately.
+
+# 13. Acceptance checklist
+
+**QR** - \[ \] Every QR encodes its unique platform URL. - \[ \] IDs are
+unique and sufficiently random. - \[ \] Every asset decodes correctly;
+manifest reconciles with stock. - \[ \] Basic uses server-side 302/307
+and no-store/no-cache. - \[ \] Destination changes work without
+reprinting. - \[ \] Pro opens correct profile; profile edits do not
+require reprinting. - \[ \] Unknown, unassigned, paused, voided and
+retired states are safe. - \[ \] Physical samples scan on Android/iOS at
+realistic sizes/distances.
+
+**Security** - \[ \] Pending users cannot access protected data. - \[ \]
+Customers cannot access each other's records or self-promote. - \[ \]
+Admin approvals are recorded. - \[ \] Public fields only; links and
+uploads validated. - \[ \] Secrets absent from client bundles and
+GitHub.
+
+**Operations** - \[ \] Orders support multiple products/quantities. - \[
+\] Amount received, balance, payment and fulfilment statuses are
+accurate. - \[ \] QR IDs reconcile to orders and physical stock.
+
+**Custom websites** - \[ \] Slugs unique; clean URLs and proper 404
+work. - \[ \] Customer scripts cannot compromise platform origin. - \[
+\] Assets isolated; deployment and rollback tested.
+
+**Continuity** - \[ \] Database and Storage restoration tested. - \[ \]
+Domain renewal, registrar MFA, DNS ownership and recovery contacts
+verified. - \[ \] Preview deployment verified before production domain
+changes. - \[ \] Customer terms explain hosting and Google dependency.
+
+# 14. Version 1 exclusions
+
+No payment gateway, subscriptions, automatic approval, Basic/customer
+website dashboards, drag-and-drop builder, automatic website generation,
+conversion of all samples into React, in-app print editor, ads/AdSense,
+advanced analytics/CRM/bulk messaging, multi-owner/staff roles, standard
+separate customer domains or automated shipping/fulfilment.
+
+# 15. Approved decisions register
+
+  -----------------------------------------------------------------------
+  Decision                            Status
+  ----------------------------------- -----------------------------------
+  Direct in-person selling            Approved
+
+  Manual payment; no gateway in V1    Approved
+
+  Manual Pro approval                 Approved
+
+  Universal platform QR URL for Basic Approved
+  and Pro                             
+
+  Basic server-side redirect to       Approved
+  approved Google URL                 
+
+  Same QR ID upgrades Basic to Pro    Approved
+
+  Random non-sequential public IDs    Approved
+
+  Next.js, TypeScript, Supabase,      Approved
+  Vercel, GitHub                      
+
+  Individually designed static HTML   Approved baseline; isolation gate
+  sites                               remains
+
+  Canva final stand artwork           Approved
+
+  Centre QR logo                      Conditional on brand rules and scan
+                                      tests
+
+  ₹399 / ₹999 / ₹1,800 prices         Approved working launch prices
+
+  ₹500 per defined website update     Confirmed
+
+  No unconditional lifetime hosting   Approved
+
+  One business per Pro account        Approved
+  initially                           
+
+  No multi-owner/staff roles in V1    Approved
+
+  Separate development and production Required before real customer data
+  data                                
+
+  `order_items` table                 Required schema refinement
+
+  Separate inventory and assignment   Required schema refinement
+  states                              
+  -----------------------------------------------------------------------
+
+
+# 16. Immediate next steps
+
+1. Verify that the original Word blueprint is preserved in
+   `docs/reference/`. If unavailable, retain the original uploaded
+   document as historical reference without blocking development.
+2. Review and finalize the project-specific `AGENTS.md`.
+3. Complete the final consistency review of all project documentation.
+4. Verify the local project files, Git repository and current working tree.
+5. Review all changes before staging.
+6. Commit and push the finalized documentation to the existing private
+   GitHub repository.
+7. Create and verify the dedicated development Supabase project.
+8. Configure environment variables and verify `.env.local` remains
+   ignored.
+9. Finalize database schema, constraints, indexes, RLS and administrator
+   bootstrap.
+10. Implement the QR inventory foundation as the first application feature.
+11. Create a separate Vercel project and verify preview deployment
+    before any production-domain changes.
+
+Keep the production domain and other projects untouched until
+explicit production-readiness approval.
+
+The owner manually executes code, SQL and deployment steps. Instructions
+must be explicit, ordered and testable. Never claim a change was
+executed or verified unless it was actually performed and confirmed.
+
+
+# 17. Open technical gates
+
+These do not change the approved business model, but must be resolved
+before the relevant feature ships:
+
+1.  **Custom website origin isolation:** choose a separate origin or
+    enforce reviewed markup/approved scripts with a strict content
+    policy. Different paths on the same host are not origin isolation.
+2.  **Google URL validation:** define/test supported Google review URL
+    formats; admin verification remains mandatory.
+3.  **Administrator bootstrap:** secure one-time first-admin setup; no
+    public self-promotion.
+4.  **Audit trail:** choose a durable minimal record for sensitive admin
+    actions.
+5.  **Database constraints:** translate state combinations, foreign
+    keys, delete behaviour and uniqueness into migrations/tests.
+6.  **Hosting limits:** verify Vercel/Supabase plan limits,
+    storage/egress and backup capabilities.
+7.  **Customer terms/privacy:** prepare clear terms, privacy
+    disclosures, retention and deletion procedures before real customer
+    data.
+
+Do not describe these gates as implemented merely because they are
+documented.
+
+# Appendix A. Glossary
+
+  -----------------------------------------------------------------------
+  Term                                Meaning
+  ----------------------------------- -----------------------------------
+  Basic QR                            Pre-printed platform QR redirecting
+                                      server-side to approved Google
+                                      review URL
+
+  Smart QR Pro                        Pre-printed platform QR displaying
+                                      assigned public business landing
+                                      page
+
+  QR payload                          Exact URL/text encoded in QR symbol
+
+  Resolver                            Server-side route determining
+                                      behaviour for a scanned QR ID
+
+  Inventory status                    Physical preparation/print state
+
+  Assignment status                   Whether QR is unassigned, assigned,
+                                      active, paused or retired
+
+  RLS                                 Supabase/PostgreSQL Row Level
+                                      Security
+
+  Slug                                Readable unique URL segment such as
+                                      `royal-cafe`
+
+  Static HTML website                 Standalone HTML and assets
+                                      delivered without customer-specific
+                                      database rendering
+  -----------------------------------------------------------------------
+
+# Appendix B. Revision history
+
+**Version 1.0 — 6 December 2026 (IST):** First consolidated development
+blueprint. Establishes the approved initial product scope, commercial
+model, universal QR architecture, security requirements, operational
+processes, environment strategy and implementation sequence. Software
+implementation has not started.
+
+**Pre-baseline working drafts — 5 December 2026 (IST):** Earlier
+internal drafts explored the universal pre-printed platform QR
+architecture and project-isolation protocol. Their decisions have been
+reviewed and consolidated into this Version 1.0 document.
+
+**End of Version 1.0 master blueprint.**

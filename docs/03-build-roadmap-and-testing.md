@@ -2,9 +2,15 @@
 # Build Roadmap and Testing Strategy
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.0  
-**Last updated:** 7 December 2026 (IST)  
+**Document version:** 1.2
+**Last updated:** 8 December 2026 (IST)
 **Status:** Approved development roadmap
+
+> **Superseding decision — 8 December 2026 (IST):** Remove payment
+> recording, payment status, balance and reconciliation from V1
+> implementation and acceptance criteria. Orders and fulfilment remain
+> in scope; payment collection is outside the platform. See
+> `04-decisions-log.md`.
 
 ---
 
@@ -28,7 +34,8 @@ has been implemented or tested.
    into Pro functionality.
 4. Apply security requirements from the beginning.
 5. Use version-controlled SQL migrations.
-6. Keep development and production environments separate.
+6. Use the local Supabase CLI stack for development/testing and one
+   hosted Supabase project for production only.
 7. Test both permitted and denied operations.
 8. Avoid features outside the approved V1 scope.
 9. Record significant technical decisions.
@@ -65,7 +72,8 @@ Deliverables:
 - Complete and cross-checked project documentation.
 - Project-specific development instructions.
 - Verified local project directory and Git repository.
-- Dedicated development/staging environment.
+- Local Supabase CLI stack with synthetic development/test data; one
+  hosted Supabase project reserved for production.
 - Secure environment-variable configuration.
 - Initial preview deployment setup where appropriate.
 
@@ -193,7 +201,7 @@ Deliverables:
 - Business and customer management.
 - Manual order recording.
 - Order items and price snapshots.
-- Payment and fulfilment status.
+- Fulfilment status only; no payment tracking.
 - QR assignment and activation management.
 - Pause, resume and retirement operations.
 - Administrative audit records.
@@ -202,7 +210,7 @@ Acceptance criteria:
 
 - Orders support multiple products and quantities.
 - Historical agreed prices remain unchanged.
-- Amounts received and outstanding balances are correct.
+- No payment data is stored or exposed.
 - Physical QR inventory reconciles with orders.
 - Protected actions require administrator authorization.
 - Sensitive actions are auditable.
@@ -351,7 +359,7 @@ Digital QR validation alone is insufficient.
 ## 6. Release and deployment rules
 
 - Develop locally first.
-- Use development/staging services for testing.
+- Use the Supabase CLI local stack with synthetic data for testing; reserve the single hosted Supabase project for production.
 - Review preview deployments before release.
 - Verify environment variables independently.
 - Review SQL migrations before execution.
@@ -394,7 +402,7 @@ Unless separately approved, do not build:
 
 ## 9. Current implementation status
 
-At the Version 1.0 documentation baseline:
+At the Version 1.3 documentation baseline:
 
 | Item | Status |
 |---|---|
@@ -402,7 +410,7 @@ At the Version 1.0 documentation baseline:
 | Private GitHub repository | Created and previously verified |
 | Documentation | Prepared; final consistency review pending |
 | Project-specific AGENTS.md | Review pending |
-| Dedicated development Supabase | Not confirmed |
+| Local Supabase CLI stack | Not confirmed |
 | Database migrations | Not implemented |
 | QR inventory generator | Not implemented |
 | QR resolver | Not implemented |

@@ -2,9 +2,15 @@
 # QR Inventory and Operations
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.0  
-**Last updated:** 7 December 2026 (IST)  
+**Document version:** 1.2
+**Last updated:** 8 December 2026 (IST)
 **Status:** Approved operational baseline
+
+> **Superseding decision — 8 December 2026 (IST):** V1 does not record
+> payments or payment status. QR assignment/activation is authorized
+> through verified order and product/business configuration; it must not
+> depend on a payment field in the platform. Manual collection occurs
+> outside the application. See `04-decisions-log.md`.
 
 ---
 
@@ -228,10 +234,8 @@ An order should record:
 - Agreed unit prices.
 - Subtotal and adjustments, where applicable.
 - Total amount.
-- Amount received.
-- Outstanding balance.
-- Payment method and necessary reference.
-- Payment status.
+- No amount received or outstanding balance.
+- No payment method, payment reference, receipt or payment status.
 - Fulfilment status.
 - Relevant internal notes.
 
@@ -256,7 +260,8 @@ An authorized administrator performs QR assignment.
 
 ### 10.1 Basic activation
 
-1. Verify the sale and applicable payment condition.
+1. Verify the order, product type, business details and fulfilment
+   configuration. Do not check or store payment state.
 2. Select an available printed QR.
 3. Associate it with the relevant order and order item.
 4. Record necessary business/customer details.
@@ -267,7 +272,8 @@ An authorized administrator performs QR assignment.
 
 ### 10.2 Smart QR Pro activation
 
-1. Verify the sale and applicable payment condition.
+1. Verify the order, product type, business details and fulfilment
+   configuration. Do not check or store payment state.
 2. Select an available printed QR.
 3. Associate it with the relevant order and order item.
 4. Associate the intended approved business profile.
@@ -388,7 +394,7 @@ Customers cannot directly change QR destinations or assignment states.
 
 ## 16. Implementation status
 
-At the Version 1.0 documentation baseline:
+At the Version 1.3 documentation baseline:
 
 - QR architecture: Approved.
 - QR ID generation: Not implemented.

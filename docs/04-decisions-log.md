@@ -2,8 +2,8 @@
 # Project Decisions Log
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.0  
-**Last updated:** 7 December 2026 (IST)  
+**Document version:** 1.2
+**Last updated:** 8 December 2026 (IST)
 **Status:** Active decision register
 
 ---
@@ -28,7 +28,7 @@ development.
 | BD-003 | Custom business website launch price: ₹1,800 | Approved |
 | BD-004 | Website update price: ₹500 per clearly defined batch of small changes | Approved |
 | BD-005 | Initial sales channel is primarily direct, in-person selling | Approved |
-| BD-006 | Payments are collected directly and recorded manually | Approved |
+| BD-006 | Money is collected manually outside the platform; no collection data is recorded in V1 | Approved |
 | BD-007 | No payment gateway or subscription billing in V1 | Approved |
 | BD-008 | Pro access requires explicit administrator approval | Approved |
 | BD-009 | No unconditional lifetime hosting or guaranteed uptime promise | Approved |
@@ -125,8 +125,8 @@ This requirement must be resolved before enabling custom scripts.
 | TC-007 | VS Code, Node.js, npm and PowerShell for local development | Approved |
 | TC-008 | Version-controlled SQL migrations | Approved |
 | TC-009 | Dedicated project resources, isolated from GymDesk24 and MyMenu | Approved |
-| TC-010 | Development/staging environment before production operations | Approved |
-| TC-011 | Separate production Supabase environment before real customer data or production operations | Approved |
+| TC-010 | Local Supabase CLI stack is used for development and testing | Approved |
+| TC-011 | Exactly one hosted Supabase project is used for production; no second hosted project | Approved |
 
 ## 7. Approved security decisions
 
@@ -149,8 +149,8 @@ Approved requirements are not automatically implemented.
 
 | ID | Requirement | Current status |
 |---|---|---|
-| IG-001 | Dedicated development Supabase project | Not confirmed |
-| IG-002 | Dedicated production Supabase project | Not created/confirmed |
+| IG-001 | Local Supabase CLI stack | Not configured/verified |
+| IG-002 | One hosted production Supabase project | Not created/confirmed |
 | IG-003 | Database schema and migrations | Not implemented |
 | IG-004 | RLS policies and security tests | Not implemented |
 | IG-005 | Authentication and approval workflow | Not implemented |
@@ -197,9 +197,9 @@ Never change an approved decision silently.
 
 ## 11. Project baseline
 
-**Current baseline:** Version 1.0
+**Current documentation baseline:** Master blueprint v1.3; database and security specification v1.3.
 
-**Documentation status:** In progress
+**Documentation status:** Reconciled baseline; database technical review remains open
 
 **Software implementation:** Not started
 
@@ -208,3 +208,44 @@ Never change an approved decision silently.
 ---
 
 **Reference:** `docs/00-master-blueprint.md`
+
+
+---
+
+## 12. Superseding decisions — 8 December 2026 (IST)
+
+The following decisions supersede any conflicting earlier wording in
+this document or other project documentation.
+
+| ID | Decision | Status |
+|---|---|---|
+| BD-014 | V1 does not store payment information, receipts, amount received, balances, payment methods, payment references or payment status | Approved |
+| BD-015 | No payment gateway, payment table or payment reconciliation is implemented in V1 | Approved |
+| DB-001 | V1 database contains eight tables: profiles, business_profiles, qr_codes, registration_requests, orders, order_items, business_sites and admin_audit_logs | Approved design baseline |
+| DB-002 | Orders record products/services, agreed commercial values and fulfilment only; they are not a payment ledger | Approved |
+| DB-003 | `order_payments` is not part of V1 | Rejected for V1 |
+| DB-004 | Future payment integration remains possible, but requires a separate design and explicit approval when the business is ready | Deferred |
+| DB-005 | Keep the application portable across standard Next.js hosting providers; avoid unnecessary provider-specific dependencies | Approved |
+
+Manual collection of money is an offline business operation. The
+platform records the order and delivery obligation only.
+
+The eight-table schema and its security requirements are specified in
+`01-database-and-security.md` version 1.3. No migration is implemented
+by recording this decision.
+
+
+## 13. Superseding environment decision — 8 December 2026 (IST)
+
+The founder confirmed: **one hosted production Supabase project and the
+Supabase CLI local stack for development/testing; no second hosted
+project.** This supersedes any older wording suggesting separate hosted
+development and production Supabase projects. Local testing uses
+synthetic data. Production is not a routine test environment. Migrations
+are version-controlled, applied and tested locally first, then reviewed
+before application to the single hosted production project.
+
+The founder also confirmed that V1 does not store payment information.
+Manual money collection is outside the application. `orders` and
+`order_items` may store agreed product/service prices and totals as
+commercial snapshots; these values do not represent receipt of money.

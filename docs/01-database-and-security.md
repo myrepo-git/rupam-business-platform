@@ -1,438 +1,565 @@
-Database Architecture and Security
+# Database Architecture and Security Specification
+## Rupam Barman Business QR & Website Platform
 
-Rupam Barman Business QR & Website Platform
-
-Document version: 1.1
-Status: Approved baseline
-Last updated: 7 December 2026 (IST)
+**Document version:** 1.3
+**Last updated:** 8 December 2026 (IST)
+**Status:** Proposed schema/security design — final technical review required; implementation not started
 
 ---
 
-1. Purpose
+## 1. Authority and scope
 
-This document defines the initial database architecture, logical relationships, authentication requirements and security rules.
+This document defines the V1 relational database design, constraints,
+relationships, authorization boundaries and transactional operations.
 
-The master blueprint ("00-master-blueprint.md") remains the primary source of truth. This document provides a focused technical reference.
+The latest explicit founder decisions take precedence over older text.
+In particular, **V1 does not store payment information**. No payment
+gateway, payment table, payment status, amount received, balance,
+payment method, payment reference or payment reconciliation is included.
 
-No database schema or security policy should be considered implemented until it exists in the project, has been tested and its results verified.
+The application records orders and agreed commercial values only. Money
+collection is handled manually outside this platform.
 
-2. Database technology
+This is a design specification, not evidence of implemented SQL,
+configured RLS or tested behaviour.
 
-- Database: Supabase PostgreSQL
-- Authentication: Supabase Auth
-- File storage: Supabase Storage
-- Application: Next.js App Router with TypeScript
-- Database changes: Version-controlled SQL migrations
+## 2. Technology and isolation
 
-Use a dedicated Supabase project for this platform. Do not reuse GymDesk24 or MyMenu databases, credentials or configurations.
+- PostgreSQL through the platform’s single hosted Supabase production project; development/testing uses the local Supabase CLI stack.
+- Supabase Auth for authentication.
+- Supabase Storage for files.
+- Next.js App Router and TypeScript for application/server operations.
+- Version-controlled SQL migrations.
+- Keep the application portable across standard Next.js hosting providers.
+- Do not reuse GymDesk24 or MyMenu databases, credentials, storage,
+  authentication, repositories or deployment configuration.
 
-3. Initial logical tables
+Use exactly one hosted Supabase project, reserved for production. Use
+the Supabase CLI local stack for development and testing with synthetic
+data. No second hosted Supabase project is to be created. Migrations are
+tested locally before reviewed application to the hosted production
+project. Never use production customer data as routine test fixtures.
 
-The initial database design contains these tables:
+## 3. V1 table inventory
 
-Table| Purpose
-"profiles"| User role and account approval status
-"business_profiles"| Smart QR Pro business information
-"qr_codes"| Universal Basic and Pro QR inventory
-"registration_requests"| Pro customer onboarding and approval
-"orders"| Manual sales, payment and fulfilment records
-"order_items"| Individual products and quantities within an order
-"business_sites"| Custom website delivery and deployment tracking
-"admin_audit_logs"| Important administrative actions and changes
+V1 contains exactly these eight application tables:
 
-Additional tables may be introduced only when justified by an identified requirement.
+| Table | Responsibility |
+|---|---|
+| `profiles` | Application role and account status linked to Supabase Auth |
+| `business_profiles` | One Pro business profile per approved customer |
+| `qr_codes` | Physical QR inventory, current assignment and resolver data |
+| `registration_requests` | Pro onboarding and administrator decisions |
+| `orders` | Customer order and fulfilment record; no payment data |
+| `order_items` | Purchased product/service snapshots and agreed prices |
+| `business_sites` | Custom website delivery and deployment tracking |
+| `admin_audit_logs` | Minimal append-only record of sensitive admin actions |
 
-4. Table responsibilities
+Do not add a product catalogue, QR batch table, CRM, payment table,
+subscription table, analytics table or notification framework in V1
+without a concrete approved requirement.
 
-4.1 profiles
+The QR batch CSV manifest remains an operational file mapping QR public
+IDs, asset filenames and batch details. It is not a reason to add a
+database batch table at this stage.
 
-Stores application-level information associated with a Supabase Auth user.
+## 4. PostgreSQL conventions
 
-Required logical fields:
+- Internal primary keys: `uuid`.
+- Timestamps: `timestamptz`, stored in UTC and displayed in local time.
+- Money/agreed prices: `numeric(12,2)`; never floating point.
+- Controlled states: `text` with explicit `CHECK` constraints.
+- JSON: use `jsonb` only for genuinely flexible structured data such as
+  approved social links or minimal audit snapshots.
+- Use `NOT NULL` for required data and avoid empty-string substitutes.
+- Add indexes based on actual lookup and join patterns, not every field.
+- Use restrictive foreign-key deletion behaviour for historical records.
+- Use database defaults for creation timestamps.
+- Update timestamps through a consistent trigger or trusted write layer.
 
-- Auth user reference
-- Role: customer or administrator
-- Account status: pending, approved, rejected or suspended
-- Created and updated timestamps
+## 5. Table specifications
 
-Rules:
+### 5.1 `profiles`
 
-- Never store user passwords in this table.
-- Customers cannot change their own role.
-- Customers cannot approve themselves.
-- Role and approval changes require authorized administration.
+Application-level profile linked one-to-one to `auth.users`.
 
-4.2 business_profiles
-
-Stores Smart QR Pro business information.
-
-Logical fields include:
-
-- Business name and description
-- Logo and approved image references
-- Business phone and WhatsApp number
-- Address and Maps URL
-- Google review URL
-- Website and social links
-- Associated owner user
-- Business status and timestamps
-
-Rules:
-
-- Customers can edit only permitted fields belonging to their own business.
-- Public pages expose only explicitly approved public information.
-- Private account information and internal notes must never be exposed through public queries.
-
-4.3 qr_codes
-
-Stores every physical QR code, including Basic and Smart QR Pro.
-
-Logical fields include:
-
-- Internal record ID
-- Unique random public QR ID
-- Print batch reference
-- Inventory status
-- Assignment status
-- Product mode: Basic or Pro, nullable while unassigned
-- Optional business profile reference
-- Related order and order-item references
-- Approved Google review destination for Basic
-- Relevant timestamps and audit actor references
-
-The QR ID must be cryptographically random, non-sequential and contain at least 128 bits of entropy.
-
-The QR code itself contains only the permanent platform URL:
-
-"https://rupambarman.com/q/[id]"
-
-Never store a Google review destination directly inside the printed QR code.
-
-4.4 registration_requests
-
-Tracks Pro customer registration and administrator decisions.
-
-Logical fields include:
-
-- Business name
-- Requester name
-- Necessary contact details
-- Related order
-- Request status
-- Reviewing administrator
-- Decision timestamp
-- Internal notes
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK; FK to `auth.users(id)` |
+| `role` | `text` | No | `customer` or `admin`; default `customer` |
+| `account_status` | `text` | No | `pending`, `active`, `suspended`; default `pending` |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Default `now()`; maintained consistently |
 
 Rules:
-
-- New requests remain pending.
-- Requesters cannot set their own approval status.
-- Requesters cannot assign themselves an administrator role.
-- Approval and rejection decisions must be recorded.
-
-4.5 orders
-
-Stores manually recorded sales.
-
-Logical fields include:
-
-- Unique order reference
-- Customer/business details
-- Order and delivery dates
-- Order totals
-- Amount received
-- Outstanding balance
-- Payment status
-- Fulfilment status
-- Payment method and necessary reference
-- Internal notes
-
-Payment status:
-
-- Pending
-- Partial
-- Paid
-- Refunded
-- Cancelled
-
-Fulfilment status:
-
-- Not started
-- In progress
-- Ready
-- Delivered
-
-This is an operational sales record, not a payment gateway or complete accounting system.
-
-4.6 order_items
-
-Stores individual products belonging to an order.
-
-Logical fields:
-
-- Order reference
-- Product code and name snapshot
-- Quantity
-- Agreed unit price
-- Line total
-
-An order may contain multiple products.
-
-Preserve the actual agreed price at the time of sale. Later catalogue price changes must not silently modify historical order records.
-
-QR inventory may reference the relevant order item for stock reconciliation.
-
-4.7 business_sites
-
-Tracks custom website delivery.
-
-Logical fields include:
-
-- Business/contact reference
-- Unique website slug
-- Related order
-- Website status
-- Deployment reference where applicable
-- Deployment and update dates
-
-Website status:
-
-- Planned
-- In progress
-- Testing
-- Live
-- Paused
-- Retired
-
-The database tracks website delivery. It does not need to store the complete website source code.
-
-4.8 admin_audit_logs
-
-Stores a limited record of important administrative actions.
-
-Purpose:
-
-Maintain accountability and traceability for sensitive operational changes without introducing a general activity-tracking system.
-
-Logical fields:
-
-- Unique record ID
-- "actor_user_id": administrator who performed the action
-- "action": action performed
-- "entity_type": type of affected record
-- "entity_id": identifier of the affected record
-- "before_data": minimal relevant previous values, where applicable
-- "after_data": minimal relevant updated values, where applicable
-- "created_at": timestamp of the action
-
-Actions to record:
-
-- QR assignment and activation
-- Google destination creation or modification
-- QR pause, resume or retirement
-- Pro account approval or rejection
-- Important business or ownership assignment changes
-
-Security rules:
-
-- Audit records must be append-only.
-- Authorized administrators may read audit records.
-- Customers must never access or modify audit records.
-- Ordinary users must not be able to insert, update or delete audit records.
-- Do not record passwords, authentication tokens, service-role keys or unnecessary personal information.
-- No general page-view tracking, click tracking or broad activity logging is required.
-
-The audit table is an operational security record, not an analytics system.
-
-5. Important database relationships
-
-- A Pro business profile is associated with its approved owner.
-- A Pro QR code references its intended business profile.
-- A Basic QR code stores its approved Google review destination server-side.
-- An order can contain multiple order items.
-- A QR code can reference its related order and order item.
-- A custom website references its related order and business.
-- Website slugs must be unique.
-- An administrative audit record identifies the administrator and the affected record.
-
-Exact foreign keys, deletion behaviour, constraints and indexes must be specified in SQL migrations before implementation.
-
-6. QR state integrity
-
-Physical inventory and operational assignment must remain separate.
-
-Inventory status
-
-- "generated"
-- "print_ready"
-- "printed"
-- "voided"
-
-Assignment status
-
-- "unassigned"
-- "assigned"
-- "active"
-- "paused"
-- "retired"
-
-Product mode remains null while a QR is unassigned.
-
-Enforce valid combinations using database constraints and server-authorized operations.
-
-Examples:
-
-- An unassigned QR cannot have an active product mode.
-- Active Basic requires an approved Google review destination.
-- Active Pro requires its intended business profile.
-- Retired or voided QR codes cannot be casually reactivated.
-
-7. Authentication and authorization
-
-Supabase Auth will initially use email and password.
-
-Registration does not automatically grant Pro dashboard access.
-
-Required sequence:
-
-1. Customer submits a registration request.
-2. Request remains pending.
-3. Administrator verifies the business representative and applicable order/payment condition.
-4. Administrator approves or rejects the request.
-5. Only an approved account with the correct role receives access.
-
-Every protected server operation must verify authentication, account approval and authorization.
-
-Hiding a button in the browser is not a security control.
-
-8. Row Level Security (RLS)
-
-Enable and test RLS on every exposed table.
-
-Required security outcomes:
-
-- Unauthenticated users cannot access private customer records.
-- Pending users cannot access protected dashboard data.
-- Customers cannot access another customer's private records.
-- Customers cannot modify their own role or approval status.
-- Only authorized administrators can approve customers or modify protected QR assignments.
-- Customers cannot access or modify administrative audit records.
-- Ordinary users cannot insert, update or delete administrative audit records.
-- Public queries return only intentionally public business information.
-
-Never assume that a table is secure merely because the application interface hides it.
-
-RLS controls which rows can be accessed. It does not, by itself, guarantee that individual columns are hidden. Public access must therefore be designed with column-level exposure in mind.
-
-9. Public QR resolver and data protection
-
-The public QR resolver must never expose complete "qr_codes" database records.
-
-RLS alone does not restrict which columns are returned from an accessible table.
-
-Use a narrowly restricted server-side data-access layer or a carefully designed database function for public QR resolution.
-
-Only the minimum fields required for resolution may be returned.
-
-For example:
-
-- QR existence and operational status
-- Product mode
-- Approved Google review destination for an active Basic QR
-- Approved public business-page reference for an active Pro QR
-
-Never expose:
-
-- Internal inventory information
-- Customer or owner information
-- Order and payment information
-- Administrative metadata
-- Private registration information
-- Internal notes
-- Unnecessary database identifiers
-
-Unknown, unassigned, paused, retired or voided QR IDs must produce safe responses. They must never become arbitrary redirects.
-
-The public resolver must not accept a user-supplied destination override.
-
-10. Application security
-
-- Keep the Supabase service-role key on the server only.
-- Never expose secret keys in client-side JavaScript.
-- Enforce authorization on every protected server operation.
-- Validate and normalize external URLs.
-- Do not accept arbitrary public redirect destinations.
-- Never server-fetch arbitrary URLs submitted by customers.
-- Validate uploaded file types, sizes and content.
-- Use safe storage paths and appropriate access policies.
-- Use HTTPS and secure authentication sessions.
-- Apply suitable abuse protection to registration and login.
-- Record sensitive administrative actions in "admin_audit_logs".
-- Collect only necessary customer information.
-
-11. Public data protection
-
-Public QR pages may display approved business information such as:
-
-- Business name
-- Description
-- Approved images
-- Phone and WhatsApp
-- Address and Maps link
-- Google review link
-- Approved website and social links
-
-Never expose:
-
-- Customer email addresses unless explicitly intended and authorized
-- Internal notes
-- Payment information
-- Private account identifiers
-- Administrator metadata
-- Private registration information
-
-Only explicitly approved public fields should be returned to anonymous visitors.
-
-12. Database migration rules
-
-All schema changes must be version-controlled.
-
-Before applying a migration:
-
-1. Confirm the correct project and environment.
-2. Review the complete SQL.
-3. Understand whether it creates, modifies or deletes data.
-4. Use the development/staging environment first.
-5. Run the migration.
-6. Verify the resulting schema and behaviour.
-7. Record any approved changes in the decisions log.
-
-Do not manually modify production schema without a reviewed, documented migration and an appropriate recovery plan.
-
-13. Backup and recovery
-
-- Maintain database backups appropriate to the selected plan.
-- Back up Storage objects separately.
-- Preserve migration history.
-- Keep credentials secure.
-- Test restoration into a non-production environment.
-- Do not treat a backup as verified until restoration has succeeded.
-
-14. Implementation status
-
-At the Version 1.1 documentation baseline:
-
-- Logical database design: Documented
-- SQL migrations: Not implemented
-- RLS policies: Not implemented
-- Authentication configuration: Not implemented
-- Administrative audit logging: Designed, not implemented
-- Public QR resolver data-access restrictions: Designed, not implemented
-- Security tests: Not implemented
-- Backup restoration: Not tested
-
-Update these statuses only after implementation and verification.
+- Never store passwords, tokens or authentication secrets here.
+- Customers cannot change `role` or `account_status`.
+- No public signup path can create an administrator.
+- Administrator bootstrap is a controlled, documented operation.
+- Account status is independent of Pro registration status.
+- Suspension blocks protected customer operations but does not delete
+  historical records.
+
+### 5.2 `business_profiles`
+
+One Pro business per customer account in V1.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `owner_user_id` | `uuid` | No | FK to `profiles(id)`; unique |
+| `business_name` | `text` | No | Non-empty after trimming |
+| `description` | `text` | Yes | Public only after approval |
+| `logo_path` | `text` | Yes | Storage object path, not arbitrary URL |
+| `phone` | `text` | Yes | Public only if approved |
+| `whatsapp_number` | `text` | Yes | Public only if approved |
+| `address` | `text` | Yes | Public only if approved |
+| `maps_url` | `text` | Yes | Validated URL |
+| `google_review_url` | `text` | Yes | Validated and manually verified |
+| `website_url` | `text` | Yes | Validated URL |
+| `social_links` | `jsonb` | Yes | Validated allowlisted structure |
+| `business_status` | `text` | No | `draft`, `active`, `paused`, `retired` |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Maintained consistently |
+
+Rules:
+- Unique `owner_user_id` enforces one business per Pro account.
+- Customers can edit only explicitly permitted content fields for their
+  own business.
+- Customers cannot change owner, status or approval fields.
+- Public reads use a narrow projection; never expose the whole row.
+- Do not store private registration documents unless a future verified
+  requirement justifies them.
+
+### 5.3 `qr_codes`
+
+Stores every physical QR. `public_id` is the opaque identifier printed
+inside the permanent platform URL.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `public_id` | `text` | No | Unique, URL-safe, cryptographically random |
+| `batch_code` | `text` | No | Manifest batch reference |
+| `inventory_status` | `text` | No | `generated`, `print_ready`, `printed`, `voided` |
+| `assignment_status` | `text` | No | `unassigned`, `assigned`, `active`, `paused`, `retired` |
+| `product_mode` | `text` | Yes | `basic`, `pro`; null while unassigned |
+| `business_profile_id` | `uuid` | Yes | FK to `business_profiles(id)` |
+| `order_id` | `uuid` | Yes | FK to `orders(id)` |
+| `order_item_id` | `uuid` | Yes | Composite FK to matching order item |
+| `google_review_url` | `text` | Yes | Basic destination only |
+| `assigned_at` | `timestamptz` | Yes | Assignment time |
+| `activated_at` | `timestamptz` | Yes | Activation time |
+| `paused_at` | `timestamptz` | Yes | Latest pause time |
+| `retired_at` | `timestamptz` | Yes | Retirement time |
+| `voided_at` | `timestamptz` | Yes | Void time |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Maintained consistently |
+
+Identifier requirements:
+- Generate at least 128 bits of cryptographically secure randomness.
+- Encode as URL-safe text without sequential or customer-derived content.
+- Enforce a unique constraint.
+- Never reuse an ID, including retired or voided IDs.
+- The QR contains only the permanent platform URL, never a direct
+  Google review destination.
+- The platform base URL is environment-configured.
+
+State invariants:
+- `unassigned`: product mode, business, order, order item, destination
+  and assignment/activation timestamps must be null.
+- `assigned` or `active`: require product mode, order and order item.
+- Basic: business profile must be null; Google destination required
+  before activation.
+- Pro: business profile required; Basic destination must be null.
+- Active Pro requires an active business profile.
+- `paused`: preserve the assignment; resolver must not perform the
+  normal active action.
+- `retired` and voided inventory cannot be casually reactivated.
+- `voided` inventory cannot be assigned or activated.
+
+Enforce row-local invariants with `CHECK` constraints. Enforce transitions
+and cross-table conditions through narrow transactional operations.
+Do not rely on a `CHECK` constraint to query another table.
+
+The resolver must not expose this table directly to anonymous clients.
+
+### 5.4 `registration_requests`
+
+Tracks Pro applications and administrator decisions.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `requester_user_id` | `uuid` | No | FK to `profiles(id)` |
+| `business_name` | `text` | No | Applicant snapshot |
+| `requester_name` | `text` | No | Required |
+| `contact_phone` | `text` | No | Required |
+| `contact_email` | `text` | Yes | Optional |
+| `related_order_id` | `uuid` | Yes | FK to `orders(id)` |
+| `request_status` | `text` | No | `pending`, `approved`, `rejected`, `withdrawn` |
+| `reviewed_by` | `uuid` | Yes | FK to `profiles(id)` |
+| `reviewed_at` | `timestamptz` | Yes | Decision time |
+| `internal_notes` | `text` | Yes | Admin-only |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Maintained consistently |
+
+Rules:
+- New requests begin as `pending`.
+- One pending request per requester, enforced by a partial unique index.
+- Historical rejected/withdrawn requests may remain.
+- Requesters cannot modify decision fields or internal notes.
+- Approval is manual and does not depend on any payment record or
+  payment-status field.
+- Approval operation verifies there is no existing Pro business
+  profile, creates the profile, updates the request and writes the
+  audit event in one transaction.
+
+### 5.5 `orders`
+
+Operational order and fulfilment record. **This table contains no
+payment information.**
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `order_number` | `text` | No | Unique human-readable reference |
+| `customer_name` | `text` | No | Order-time snapshot |
+| `business_name` | `text` | Yes | Order-time snapshot |
+| `phone` | `text` | No | Order-time contact snapshot |
+| `email` | `text` | Yes | Optional snapshot |
+| `address` | `text` | Yes | Optional delivery snapshot |
+| `order_date` | `timestamptz` | No | Default `now()` |
+| `expected_delivery_date` | `date` | Yes | Optional |
+| `subtotal` | `numeric(12,2)` | No | Non-negative agreed item value |
+| `adjustment_amount` | `numeric(12,2)` | No | Default zero; signed adjustment |
+| `total_amount` | `numeric(12,2)` | No | Non-negative agreed commercial value |
+| `fulfilment_status` | `text` | No | `not_started`, `in_progress`, `partially_fulfilled`, `fulfilled`, `cancelled` |
+| `internal_notes` | `text` | Yes | Operational notes only |
+| `created_by` | `uuid` | No | FK to `profiles(id)` |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Maintained consistently |
+
+Explicitly excluded:
+- Amount received.
+- Outstanding balance.
+- Payment status.
+- Payment method.
+- Payment reference.
+- Payment transactions or reconciliation.
+
+`total_amount` is the agreed order value, not a statement that money
+has been collected. Order totals are created/reconciled by a trusted
+server operation against order items and adjustments.
+
+### 5.6 `order_items`
+
+Stores product/service snapshots at the time of the order.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `order_id` | `uuid` | No | FK to `orders(id)` |
+| `product_code` | `text` | No | Stable code snapshot |
+| `product_name` | `text` | No | Name snapshot |
+| `quantity` | `integer` | No | Greater than zero |
+| `unit_price` | `numeric(12,2)` | No | Non-negative agreed price |
+| `line_total` | `numeric(12,2)` | No | Generated stored value: quantity × unit price |
+| `created_at` | `timestamptz` | No | Default `now()` |
+
+Add `UNIQUE (id, order_id)` to support composite references from
+`qr_codes` and `business_sites`.
+
+Historical product names and prices must not change when future
+commercial offerings change.
+
+Use stable codes such as `BASIC_QR`, `SMART_QR_PRO`,
+`CUSTOM_WEBSITE` and `WEBSITE_UPDATE`. No separate catalogue table
+is needed for V1.
+
+### 5.7 `business_sites`
+
+Tracks custom website delivery. It does not store website source code.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `business_profile_id` | `uuid` | Yes | FK to `business_profiles(id)` |
+| `order_id` | `uuid` | No | FK to `orders(id)` |
+| `order_item_id` | `uuid` | No | Composite FK to matching order item |
+| `slug` | `text` | No | Unique, normalized path segment |
+| `site_status` | `text` | No | `planned`, `in_progress`, `testing`, `live`, `paused`, `retired` |
+| `deployment_reference` | `text` | Yes | Internal deployment reference only |
+| `deployed_at` | `timestamptz` | Yes | Deployment time |
+| `last_updated_at` | `timestamptz` | Yes | Last content/deployment update |
+| `created_at` | `timestamptz` | No | Default `now()` |
+| `updated_at` | `timestamptz` | No | Maintained consistently |
+
+The composite order/item FK ensures the item belongs to the same order.
+A trusted operation must verify the item is an eligible website service.
+Slug normalization and reserved-slug checks belong in the server
+operation, backed by a database uniqueness constraint.
+
+Custom websites must not execute arbitrary customer-controlled scripts
+with platform-origin authentication privileges. Use a separate origin
+or strictly controlled/reviewed content and enforced security policy
+before customer-controlled scripts are ever permitted.
+
+### 5.8 `admin_audit_logs`
+
+Minimal append-only audit record for sensitive administrative actions.
+
+| Column | Type | Null | Rule |
+|---|---|---:|---|
+| `id` | `uuid` | No | PK |
+| `actor_user_id` | `uuid` | Yes | FK to `profiles(id)`; null only for documented system action |
+| `action` | `text` | No | Controlled action name |
+| `entity_type` | `text` | No | Controlled entity category |
+| `entity_id` | `uuid` | No | Affected record identifier |
+| `before_data` | `jsonb` | Yes | Minimal necessary snapshot |
+| `after_data` | `jsonb` | Yes | Minimal necessary snapshot |
+| `created_at` | `timestamptz` | No | Default `now()` |
+
+Record:
+- QR assignment and activation.
+- Google destination creation/change.
+- QR pause, resume, retirement and void.
+- Pro approval/rejection.
+- Important business ownership/assignment changes.
+
+Do not record passwords, tokens, secrets, payment information or
+unnecessary personal data. No page-view, click or broad activity
+tracking.
+
+The polymorphic entity reference cannot have a normal FK to all entity
+tables. Trusted operations must validate entity/action combinations.
+No ordinary user may update or delete audit records.
+
+## 6. Relationships and deletion rules
+
+- `profiles.id` references `auth.users.id`.
+- `business_profiles.owner_user_id` references `profiles.id` and is unique.
+- `registration_requests.requester_user_id` references `profiles.id`.
+- `registration_requests.related_order_id` optionally references `orders.id`.
+- `orders.created_by` references `profiles.id`.
+- `order_items.order_id` references `orders.id`.
+- `qr_codes.order_item_id + order_id` references the matching
+  `order_items(id, order_id)`.
+- `qr_codes.business_profile_id` optionally references `business_profiles.id`.
+- `business_sites.order_item_id + order_id` references the matching
+  `order_items(id, order_id)`.
+- `business_sites.business_profile_id` optionally references
+  `business_profiles.id`.
+- `admin_audit_logs.actor_user_id` optionally references `profiles.id`.
+
+Use `ON DELETE RESTRICT` for business/order/fulfilment/audit history.
+Do not cascade-delete orders, order items, QR codes, business profiles
+or audit logs. Auth account deletion requires a deliberate deactivation
+and retention procedure; do not let it erase operational history.
+
+## 7. Indexes and constraints
+
+At minimum:
+- PK indexes on every table.
+- Unique `profiles.id` (inherent PK).
+- Unique `business_profiles.owner_user_id`.
+- Unique `qr_codes.public_id`.
+- Index `qr_codes(batch_code)`.
+- Index `qr_codes(assignment_status, inventory_status)`.
+- Index `qr_codes(business_profile_id)` where useful.
+- Partial unique index on `registration_requests(requester_user_id)`
+  where `request_status = 'pending'`.
+- Index `registration_requests(request_status, created_at)`.
+- Unique `orders.order_number`.
+- Index `orders(order_date)`.
+- Index `orders(fulfilment_status)`.
+- Index `order_items(order_id)`.
+- Unique `order_items(id, order_id)` for composite references.
+- Unique `business_sites.slug`.
+- Index `business_sites(order_id)`.
+- Index `admin_audit_logs(actor_user_id, created_at)`.
+- Index `admin_audit_logs(entity_type, entity_id, created_at)`.
+
+Add FK-column indexes where query patterns justify them. Avoid
+duplicating indexes already created by primary/unique constraints.
+
+## 8. Authorization and RLS matrix
+
+Enable RLS on all application tables exposed through Supabase APIs.
+
+| Table | Anonymous | Customer | Admin |
+|---|---|---|---|
+| `profiles` | No direct access | Own permitted fields only | Controlled administration |
+| `business_profiles` | No direct table access | Own permitted content fields | Controlled management |
+| `qr_codes` | No direct access | No direct access | Controlled management |
+| `registration_requests` | No access | Submit/read own allowed fields | Review/manage |
+| `orders` | No access | No direct access in V1 | Manage |
+| `order_items` | No access | No direct access in V1 | Manage |
+| `business_sites` | No direct table access | No dashboard access in V1 | Manage |
+| `admin_audit_logs` | No access | No access | Read; writes through trusted operations |
+
+Additional rules:
+- Customers cannot change role, account status, owner IDs, business
+  status, review decisions, QR assignment or internal notes.
+- Customers cannot insert or modify orders, order items or audit rows.
+- Admin authorization must be checked server-side against trusted
+  profile data, not client-provided role values or user-editable metadata.
+- Service-role credentials remain server-only. Service role bypasses
+  RLS, so every operation using it must perform explicit authorization.
+- Public access to business pages and QR resolution uses narrow
+  server-side operations returning explicit fields only.
+- RLS protects rows; it does not by itself provide column-level privacy.
+
+Do not create a broad anonymous `SELECT` policy on `qr_codes`.
+
+## 9. Public QR resolver contract
+
+The public resolver receives only the opaque `public_id`.
+
+Expected outcomes:
+- Unknown ID: controlled not-found response.
+- Generated/unassigned: safe not-activated response.
+- Assigned but inactive: safe not-activated response.
+- Active Basic: retrieve verified destination server-side and return
+  temporary HTTP 302/307 with explicit no-store/no-cache headers.
+- Active Pro: return/render only approved public business fields.
+- Paused/retired/voided: controlled inactive response.
+
+Never:
+- Use HTTP 301 for Basic QR redirects.
+- Accept a destination override from query parameters.
+- Fetch arbitrary submitted URLs server-side.
+- Return the full `qr_codes` row.
+- Expose internal inventory, order, owner, registration or audit data.
+
+Validate the Google review URL format and manually open/verify the exact
+destination before activation. URL format validation does not prove
+business ownership.
+
+## 10. Transactional operations
+
+The following operations must be atomic. If any step fails, all changes
+in that operation roll back.
+
+### Assign/activate Basic QR
+1. Verify administrator authorization.
+2. Lock/check the QR row and eligibility.
+3. Verify order and matching order item.
+4. Validate and manually verify the destination.
+5. Update assignment and state.
+6. Insert audit record.
+7. Commit.
+
+### Approve Pro registration
+1. Verify administrator authorization.
+2. Lock/check the pending request.
+3. Verify requester account is eligible.
+4. Ensure no existing Pro business profile.
+5. Create business profile.
+6. Update request decision/reviewer/timestamp.
+7. Insert audit record.
+8. Commit.
+
+### Upgrade Basic QR to Pro
+1. Verify administrator authorization.
+2. Lock/check active eligible Basic QR.
+3. Verify active Pro business profile and eligible order/item.
+4. Change product mode and business relationship.
+5. Clear Basic destination from active resolver configuration.
+6. Insert audit record.
+7. Commit; preserve the same public QR ID.
+
+Use narrow database functions or trusted server operations with
+explicit grants. Do not expose unrestricted state-changing functions
+to anonymous users.
+
+## 11. QR state model
+
+Physical inventory:
+- `generated`
+- `print_ready`
+- `printed`
+- `voided`
+
+Operational assignment:
+- `unassigned`
+- `assigned`
+- `active`
+- `paused`
+- `retired`
+
+These are separate dimensions. Printing does not activate a QR.
+Voided inventory cannot be activated. Retired IDs are never reused.
+Paused QR codes retain their assignment but perform no active public
+action. State transitions must be authorized, validated and audited.
+
+## 12. Storage
+
+Store file binaries in Supabase Storage, not PostgreSQL.
+
+- Public approved business images: public read only where intended;
+  writes restricted to owner/admin operations.
+- Private operational documents: private bucket and restricted access,
+  only if a justified future requirement exists.
+- QR manifests and internal source assets: private/admin-only.
+
+Validate file size, type and content. Store object paths in records.
+Do not accept arbitrary remote image URLs as trusted assets.
+
+## 13. Migration plan
+
+Recommended ordered migrations:
+
+1. `001_foundation.sql` — extensions if needed, profiles, timestamp
+   helper and profile creation/bootstrap approach.
+2. `002_business_profiles.sql` — business profiles and constraints.
+3. `003_orders.sql` — orders and order items, generated line total,
+   composite uniqueness.
+4. `004_qr_inventory.sql` — QR inventory, constraints and relationships.
+5. `005_registration_and_sites.sql` — registration and website tables.
+6. `006_audit_and_operations.sql` — audit table and narrow transactional
+   operations.
+7. `007_rls_and_permissions.sql` — RLS, grants and policies.
+8. `008_indexes_and_validation.sql` — remaining justified indexes and
+   verification queries.
+
+The final migration order may be adjusted for actual FK dependencies.
+Do not run any migration against production during initial development.
+
+## 14. Required verification before application integration
+
+Database verification must include:
+- All eight tables exist with expected columns and types.
+- FK and unique constraints reject invalid references.
+- Order item generated totals calculate correctly.
+- No payment-related columns or tables exist in V1.
+- QR state checks reject invalid combinations.
+- QR IDs are unique and generated with sufficient entropy by the
+  trusted generator.
+- A customer cannot read another customer's business data.
+- A customer cannot alter role, approval, QR assignment or audit data.
+- Anonymous users cannot query QR inventory or private tables.
+- Public resolver returns only intended fields.
+- Admin operations write audit records atomically.
+- Pro approval cannot create duplicate business profiles.
+- Composite order/item relationships reject mismatched references.
+- Development tests use synthetic data only.
+
+## 15. Implementation status
+
+At this specification version:
+- Logical schema: specified.
+- PostgreSQL migrations: not implemented.
+- Supabase project configuration: not verified by this document.
+- RLS policies: designed, not implemented.
+- Transactional operations: designed, not implemented.
+- Security tests: not implemented.
+- Production deployment: not started.
+
+Update statuses only after evidence from the actual environment.
 
 ---
 
-Reference: "docs/00-master-blueprint.md".
+**Related documents:** `00-master-blueprint.md`, `02-qr-inventory-and-operations.md`,
+`03-build-roadmap-and-testing.md`, `04-decisions-log.md`,
+`05-environments-and-deployment.md`.

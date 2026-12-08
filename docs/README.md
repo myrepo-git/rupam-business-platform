@@ -12,7 +12,7 @@ business decisions, architecture, security and implementation sequence.
 | File | Purpose |
 |---|---|
 | `00-master-blueprint.md` | Master product, architecture, operations and build blueprint |
-| `01-database-and-security.md` | Database structure, authentication, authorization and security |
+| `01-database-and-security.md` | V1 schema specification, relationships, constraints, RLS and security |
 | `02-qr-inventory-and-operations.md` | QR generation, printing, inventory, sales and activation |
 | `03-build-roadmap-and-testing.md` | Implementation phases, testing and acceptance criteria |
 | `04-decisions-log.md` | Approved business and technical decisions |
@@ -40,14 +40,18 @@ master blueprint and supporting documentation.
 
 ## Project Status
 
-- Master blueprint: Version 1.0
-- Supporting documentation: Prepared; final consistency review pending
-- Project instructions: Final review pending
-- Software implementation: Not started
+- Master blueprint: v1.4 (8 December 2026 IST)
+- Database and security specification: v1.3; design only, pending final technical review
+- Project instructions: Present; review before coding
+- Software implementation: Not started; no migrations generated or applied
 - Production deployment: Not started
 
-**Last updated:** 7 December 2026 (IST)
+**Last updated:** 8 December 2026 (IST)
 
 ---
 
 **Primary reference:** `00-master-blueprint.md`
+
+**Environment baseline:** one hosted Supabase project for production and
+the Supabase CLI local stack for development/testing. No second hosted
+Supabase project. See `05-environments-and-deployment.md`.

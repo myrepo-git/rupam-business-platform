@@ -2,9 +2,9 @@
 # Environments and Deployment
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.0  
-**Last updated:** 7 December 2026 (IST)  
-**Status:** Approved environment and deployment baseline
+**Document version:** 1.1
+**Last updated:** 8 December 2026 (IST)
+**Status:** Approved environment architecture; implementation not verified
 
 ---
 
@@ -33,68 +33,67 @@ source of truth.
 
 This platform must remain independent of GymDesk24 and MyMenu.
 
-Use dedicated resources for:
+Use dedicated resources for this platform, separate from GymDesk24 and MyMenu:
 
 - Local project directory.
-- GitHub repository.
-- Supabase project.
-- Vercel project.
-- Environment variables.
-- Database migrations.
-- Storage buckets.
+- Private GitHub repository.
+- Exactly one hosted Supabase project for production.
+- Supabase CLI local stack for development and testing.
+- Its own Vercel project when deployment is configured.
+- Environment variables, migrations and Storage buckets.
+
+The founder explicitly approved this arrangement on 8 December 2026 (IST).
+Do not create a second hosted development or staging Supabase project unless
+that decision is explicitly changed later.
 
 Never reuse another product's production database, credentials or
 deployment configuration.
 
 ## 4. Development environments
 
-### 4.1 Local development
+### 4.1 Local development and testing
 
 Purpose:
 
-- Build features.
-- Run the application locally.
-- Test changes.
-- Debug errors.
-- Validate application behaviour.
+- Build features and run the Next.js application locally.
+- Run Supabase locally through the Supabase CLI and Docker.
+- Develop and test database schema, migrations, constraints and indexes.
+- Test RLS policies, authentication, Storage and application integration.
+- Test QR workflows and other customer journeys.
 
-Expected local URL:
+Expected local application URL:
 
 `http://localhost:3000`
 
-Local development must use the intended development Supabase project.
+Use synthetic test users, businesses, QR records and orders only. Local
+test data must not be copied from real production customers. Local data
+may be reset when appropriate because it is not production data.
 
-### 4.2 Development/staging Supabase
+### 4.2 Hosted production Supabase
 
-Purpose:
-
-- Test database schema.
-- Apply migrations.
-- Test RLS policies.
-- Test authentication.
-- Test QR workflows.
-- Test application integration.
-
-Do not use real customer production data for development testing.
-
-Use synthetic test records.
-
-### 4.3 Production environment
-
-Production is used only for actual customer-facing operations.
+There is exactly one hosted Supabase project. It is reserved for real
+production operations and customer data.
 
 Requirements:
 
-- Separate production Supabase project.
-- Production Vercel configuration.
-- Correct production environment variables.
-- Verified domain and DNS.
-- HTTPS.
-- Appropriate backups and recovery.
-- Tested deployment and rollback procedures.
+- Production application configuration points to this hosted project.
+- Do not use production customer records as test fixtures.
+- Do not perform routine feature testing by creating, modifying or deleting
+  production records.
+- Do not treat the production project as a sandbox.
+- Review and explicitly approve remote migrations, data corrections and
+  destructive operations; establish an appropriate recovery plan first.
 
-Do not introduce real customer data into an unverified development
-environment.
+No second hosted development/staging Supabase project is part of the
+approved architecture.
+
+### 4.3 Preview deployments
+
+A hosting-provider preview deployment may be used to review a build, but
+it must not silently run data-mutating tests against production. Until a
+separate safe preview-data arrangement is deliberately designed, use the
+local Next.js and local Supabase stack for integration tests. Verify every
+preview deployment's environment variables before using it.
 
 Production authentication must have email verification and account
 recovery configured and tested before launch.
@@ -127,41 +126,42 @@ and with correctly configured RLS and authorization.
 
 The service-role key must remain server-side.
 
-## 6. Environment separation
+## 6. Environment configuration and target verification
 
-Maintain separate configuration for:
+Maintain configuration for:
 
-- Local development.
-- Preview deployments.
-- Production deployments.
+- Local development: local Next.js application and local Supabase stack.
+- Preview deployment: only the deliberately configured, verified values
+  for that preview; do not assume it is safe for data-mutating tests.
+- Production deployment: the single hosted production Supabase project.
 
-Each environment must point to its intended Supabase project.
-
-Never assume that a Vercel preview deployment automatically uses
-safe staging credentials. Verify its environment variables.
+Local and hosted Supabase URLs and keys are different. Never point local
+feature development at production by accident.
 
 Before changing environment variables:
 
-1. Confirm the target environment.
-2. Confirm the correct project URL.
-3. Confirm the correct key.
-4. Check that secrets are not exposed to client code.
-5. Restart or redeploy as required.
-6. Verify the application is connected to the intended environment.
+1. Confirm the current terminal directory and Git repository.
+2. Identify whether the target is local, preview or production.
+3. Confirm the intended Supabase URL and project reference.
+4. Confirm the corresponding key and its exposure level.
+5. Check that secret keys are not exposed to client code.
+6. Restart or redeploy as required.
+7. Verify the application is connected to the intended environment.
 
 ### 6.1 Project and deployment verification
 
-Before deployment, verify:
+Before any remote database or deployment operation, verify:
 
-- Current terminal directory.
-- Git repository root and remote.
-- Linked Vercel project.
-- Correct Vercel account/team.
+- Current terminal directory and Git repository root/remote.
+- Current Git branch and uncommitted changes.
+- Linked Vercel project and correct account/team, if applicable.
 - Deployment environment scope.
-- Intended Supabase project.
+- Supabase CLI link and target project reference.
+- Whether the command is local-only or remote.
 
-Never assume that a deployment is connected to the correct project
-without verification.
+Never assume a deployment or CLI command targets the correct project
+without checking. Never run local reset/seed commands against hosted
+production. Never run a production reset command.
 
 ## 7. Git and GitHub workflow
 
@@ -197,21 +197,29 @@ Rules:
 
 - Use ordered, descriptive migration filenames.
 - Review SQL before execution.
-- Apply migrations to development first.
-- Verify schema and policies after execution.
-- Test both permitted and denied operations.
+- Apply migrations to the local Supabase stack first.
+- Verify schema, constraints, indexes and policies locally.
+- Test both permitted and denied operations using synthetic data.
+- Review the migration diff and inspect destructive statements.
 - Keep migration history under version control.
+- Apply reviewed migrations to hosted production only after explicit
+  founder approval and an appropriate backup/recovery check.
 
 Never casually edit production tables through the Supabase dashboard.
 
-A production schema change must use a reviewed migration and an
-appropriate backup/recovery plan.
+A production schema change must use a reviewed migration tested locally,
+explicit founder approval, and an appropriate backup/recovery plan. Verify
+the Supabase CLI target before any remote migration command.
 
 ## 9. Vercel deployment workflow
 
 ### 9.1 Preview deployment
 
 Use preview deployments to review application changes before release.
+A preview deployment is not automatically a staging environment. Unless
+a safe non-production data arrangement is explicitly configured, do not
+run data-mutating integration tests against the hosted production project;
+run those tests locally against the local Supabase stack.
 
 Verify:
 
@@ -362,28 +370,29 @@ Review actual usage periodically and before major growth.
 
 ## 16. Current environment status
 
-At the Version 1.0 documentation baseline:
+Status recorded in this document on 8 December 2026 (IST). Re-verify
+before executing commands; this table is not proof of current live state.
 
-| Item | Status |
+| Item | Last known status |
 |---|---|
-| Local Next.js project | Created and previously verified |
-| Private GitHub repository | Created and previously verified |
-| Dedicated Supabase development project | Not confirmed |
-| Dedicated Supabase production project | Not created/confirmed |
-| Vercel project | Not confirmed |
+| Local Next.js project | Scaffold created; verify current local files before changes |
+| Private GitHub repository | Created and previously verified; verify current remote/branch |
+| Supabase CLI local stack | Not confirmed configured |
+| Single hosted production Supabase project | Not confirmed created |
+| Second hosted development/staging Supabase project | Not part of the approved architecture |
+| Vercel project | Not confirmed created |
 | Preview deployment | Not confirmed |
 | Production deployment | Not started |
-| Production domain configuration | Not changed |
+| Production domain | Not purchased/verified |
+| SQL migrations | Not implemented |
 | Backup restoration test | Not completed |
 | Production cost/limit review | Not completed |
-
-Recheck all environment statuses before implementation.
 
 ## 17. Production launch gate
 
 Production launch is not permitted until:
 
-- Database migrations are reviewed and tested.
+- Database migrations are reviewed and tested against local Supabase first.
 - RLS and authorization are verified.
 - Authentication is tested.
 - Email verification and account recovery are tested.

@@ -2,7 +2,7 @@
 # Project Decisions Log
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.2
+**Document version:** 1.4
 **Last updated:** 8 December 2026 (IST)
 **Status:** Active decision register
 
@@ -125,8 +125,8 @@ This requirement must be resolved before enabling custom scripts.
 | TC-007 | VS Code, Node.js, npm and PowerShell for local development | Approved |
 | TC-008 | Version-controlled SQL migrations | Approved |
 | TC-009 | Dedicated project resources, isolated from GymDesk24 and MyMenu | Approved |
-| TC-010 | Local Supabase CLI stack is used for development and testing | Approved |
-| TC-011 | Exactly one hosted Supabase project is used for production; no second hosted project | Approved |
+| TC-010 | Supabase CLI local stack for development/testing | Recommended; founder confirmation and setup pending |
+| TC-011 | Use exactly one hosted Supabase project; do not create a second hosted project. The existing project’s final role (production or protected initial environment) must be explicitly confirmed before use for production or testing | Approved |
 
 ## 7. Approved security decisions
 
@@ -149,10 +149,10 @@ Approved requirements are not automatically implemented.
 
 | ID | Requirement | Current status |
 |---|---|---|
-| IG-001 | Local Supabase CLI stack | Not configured/verified |
-| IG-002 | One hosted production Supabase project | Not created/confirmed |
-| IG-003 | Database schema and migrations | Not implemented |
-| IG-004 | RLS policies and security tests | Not implemented |
+| IG-001 | Local Supabase CLI stack | Recommended; not confirmed/configured |
+| IG-002 | One hosted Supabase project | Existing project in use; intended production/test role must be confirmed |
+| IG-003 | Nine-table SQL schema | Executed through SQL Editor; migration history not established |
+| IG-004 | RLS structure and behavioural security tests | RLS enabled/policies inspected; JWT behaviour pending |
 | IG-005 | Authentication and approval workflow | Not implemented |
 | IG-006 | Secure QR generator and batch manifest | Not implemented |
 | IG-007 | Public QR resolver | Not implemented |
@@ -197,7 +197,7 @@ Never change an approved decision silently.
 
 ## 11. Project baseline
 
-**Current documentation baseline:** Master blueprint v1.3; database and security specification v1.3.
+**Current documentation baseline:** Master blueprint v1.4; database and security specification v1.4; QR operations v1.4; build roadmap v1.4; decisions log v1.4; environments and deployment v1.2.
 
 **Documentation status:** Reconciled baseline; database technical review remains open
 
@@ -221,7 +221,7 @@ this document or other project documentation.
 |---|---|---|
 | BD-014 | V1 does not store payment information, receipts, amount received, balances, payment methods, payment references or payment status | Approved |
 | BD-015 | No payment gateway, payment table or payment reconciliation is implemented in V1 | Approved |
-| DB-001 | V1 database contains eight tables: profiles, business_profiles, qr_codes, registration_requests, orders, order_items, business_sites and admin_audit_logs | Approved design baseline |
+| DB-001 | V1 database contains nine tables: profiles, business_profiles, qr_batches, qr_codes, registration_requests, orders, order_items, business_sites and admin_audit_logs | Approved design baseline |
 | DB-002 | Orders record products/services, agreed commercial values and fulfilment only; they are not a payment ledger | Approved |
 | DB-003 | `order_payments` is not part of V1 | Rejected for V1 |
 | DB-004 | Future payment integration remains possible, but requires a separate design and explicit approval when the business is ready | Deferred |
@@ -230,22 +230,98 @@ this document or other project documentation.
 Manual collection of money is an offline business operation. The
 platform records the order and delivery obligation only.
 
-The eight-table schema and its security requirements are specified in
-`01-database-and-security.md` version 1.3. No migration is implemented
-by recording this decision.
+The nine-table schema and its security requirements are specified in
+`01-database-and-security.md` version 1.4. The SQL Editor package v1.4.3
+was reported executed in the existing hosted Supabase project. This is
+an installed SQL baseline, but it is not yet represented by a
+version-controlled Supabase CLI migration history. Recording a design
+decision does not itself implement a migration.
 
 
 ## 13. Superseding environment decision — 8 December 2026 (IST)
 
-The founder confirmed: **one hosted production Supabase project and the
-Supabase CLI local stack for development/testing; no second hosted
-project.** This supersedes any older wording suggesting separate hosted
-development and production Supabase projects. Local testing uses
-synthetic data. Production is not a routine test environment. Migrations
-are version-controlled, applied and tested locally first, then reviewed
-before application to the single hosted production project.
+The founder confirmed **one hosted Supabase project and no second
+hosted development/staging project**. Adoption of the Supabase CLI local
+stack is recommended but has not been explicitly confirmed. This
+supersedes any older wording suggesting separate hosted development and
+production Supabase projects. The current hosted database must not be
+used for destructive tests or routine test fixtures. A version-controlled
+migration/baseline workflow must be established before further schema
+changes.
 
 The founder also confirmed that V1 does not store payment information.
 Manual money collection is outside the application. `orders` and
 `order_items` may store agreed product/service prices and totals as
 commercial snapshots; these values do not represent receipt of money.
+
+
+## 14. QR database design decisions — 8 December 2026 (IST)
+
+| ID | Decision | Status |
+|---|---|---|
+| QR-014 | Add `qr_batches` as the ninth application table to manage generation, manifests, quality approval, print approval, quarantine and closure | Approved |
+| QR-015 | QR public IDs use 128 bits of cryptographic randomness encoded as 26-character Crockford Base32 | Approved design |
+| QR-016 | QR `public_id`, batch membership and original sale references are immutable; QR records are not deleted or recycled | Approved design |
+| QR-017 | A customer-assigned QR cannot be transferred to another customer/business; replacement requires a new QR identity | Approved design |
+| QR-018 | Basic-to-Pro upgrade preserves public ID and original order references; current service references move to the upgrade order item | Approved design |
+| QR-019 | QR allocation quantity is counted using `current_order_item_id` under a row lock; origin and current references are never double-counted | Approved design |
+| QR-020 | Every state-changing admin operation uses an idempotency key and writes its audit record in the same transaction | Approved design |
+| DB-006 | `business_profiles.owner_user_id` is immutable in V1; no ownership transfer workflow | Approved design |
+
+These are database design decisions. They do not mean that SQL, QR
+generation, resolver code, batch printing or physical quality tests have
+been implemented.
+
+
+## 15. Implementation and verification update — 8 December 2026 (IST)
+
+The founder reports that the SQL Editor package
+`rupam-supabase-sql-editor-v1.4.3-final-static-audit.zip` was executed
+against the existing hosted Supabase project. The project had no
+business/customer records at that time and contained the first
+administrator account.
+
+Reported results:
+- Preflight confirmed `pgcrypto` version 1.3 in schema `extensions`.
+- All nine application tables exist and have RLS enabled.
+- No payment-related tables or columns were found.
+- Trigger inventory and eight RLS policies were inspected.
+- RPC grant inspection showed 18 admin RPCs and four customer RPCs
+  granted to `authenticated`; `resolve_public_qr` was granted to
+  `anon` and `authenticated`.
+- First administrator bootstrap returned role `admin` and status
+  `active`.
+- Malformed QR resolver input returned `not_found`.
+- All executed SQL scripts reported success. Script `006` was run
+  before `005`, differing from the package's stated order; both reported
+  success, but the deviation must remain documented and be reviewed.
+
+These checks establish reported installation and structural metadata,
+not full behaviour. Real customer JWT permissions, cross-customer
+isolation, order/QR workflows, idempotency, concurrency, Storage,
+HTTP resolver behaviour, physical QR scanning and backup restoration
+remain unverified.
+
+The SQL Editor package is not a Supabase CLI migration history. No
+local Supabase CLI stack has been confirmed. The founder has approved
+one hosted Supabase project and no second hosted project; whether to
+adopt a local CLI stack as the development/test target remains pending.
+
+## 16. Documentation and development sequence decision — 8 December 2026 (IST)
+
+Decision: begin application foundation development without requiring
+the full database behavioural test matrix to be completed first. Perform
+targeted integration and security tests alongside implementation, then
+complete the full database/application test suite before production use.
+
+This seven-file documentation reconciliation supersedes the earlier
+proposed synchronization package and aligns the repository documents
+with the reported SQL installation and current project decisions. The
+16 approved HTML sample websites remain deferred to the final
+sample-gallery phase.
+
+No production launch, real customer onboarding, destructive hosted
+database test, production migration or DNS change is authorized by this
+decision.
+
+**Version 1.4 — 8 December 2026 (IST):** Corrects the documentation baseline references, reconciles the distinction between installed SQL and version-controlled migration history, and records the approved development/testing sequence.

@@ -2,7 +2,7 @@
 # Build Roadmap and Testing Strategy
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.2
+**Document version:** 1.4
 **Last updated:** 8 December 2026 (IST)
 **Status:** Approved development roadmap
 
@@ -34,8 +34,10 @@ has been implemented or tested.
    into Pro functionality.
 4. Apply security requirements from the beginning.
 5. Use version-controlled SQL migrations.
-6. Use the local Supabase CLI stack for development/testing and one
-   hosted Supabase project for production only.
+6. Use exactly one hosted Supabase project; no second hosted project is
+   approved. Supabase CLI local development/testing is recommended but
+   not yet confirmed. Do not use the current hosted database for
+   destructive tests or real customer activity until its role is agreed.
 7. Test both permitted and denied operations.
 8. Avoid features outside the approved V1 scope.
 9. Record significant technical decisions.
@@ -51,17 +53,20 @@ Previously verified setup:
 - Language: TypeScript
 - Source control: Private GitHub repository
 - Local development: VS Code and PowerShell
-- Database platform: Supabase planned
-- Hosting platform: Vercel planned
+- Database platform: Supabase; initial nine-table SQL package executed
+  in the existing hosted project
+- Hosting platform: Vercel intended; project configuration not verified
 
-The initial Next.js application was built, linted and pushed to
-GitHub during project setup.
+The supplied repository contains a minimal Next.js App Router /
+TypeScript starter. Its current dependency manifest does not yet include
+Supabase client packages or application workflows. Repository remote,
+working-tree state, local Node/npm versions and Vercel configuration
+must be checked by the founder before execution.
 
-The current local working tree, repository state, Supabase project
-and Vercel project must be rechecked before implementation.
-
-Do not assume that a previously successful check proves the current
-state is unchanged.
+The existing hosted Supabase project contains the initial database
+schema and first administrator account. Reported structural checks have
+passed, but behavioural/security tests remain pending. Do not assume
+that this proves application integration or production readiness.
 
 ## 4. Approved implementation sequence
 
@@ -72,8 +77,10 @@ Deliverables:
 - Complete and cross-checked project documentation.
 - Project-specific development instructions.
 - Verified local project directory and Git repository.
-- Local Supabase CLI stack with synthetic development/test data; one
-  hosted Supabase project reserved for production.
+- Confirmed development database target. The Supabase CLI local stack
+  is recommended but requires an explicit setup decision; the current
+  hosted project must remain protected until a safe test arrangement
+  is established.
 - Secure environment-variable configuration.
 - Initial preview deployment setup where appropriate.
 
@@ -88,11 +95,12 @@ Acceptance criteria:
 
 ### Phase 1 — QR inventory foundation
 
-Deliverables:
+Database baseline: the nine-table schema and supporting SQL operations/security package have already been installed in the existing hosted Supabase project. Do not recreate or blindly re-run the schema scripts. Establish a safe, version-controlled baseline/migration workflow before making further schema changes.
 
-- Initial database schema required for QR inventory.
-- Secure random QR ID generation.
-- Unique QR database records.
+Remaining deliverables:
+
+- Secure application-side QR ID generation and inventory workflow.
+- Unique QR database records through the approved database operations.
 - QR asset generation.
 - CSV batch manifest.
 - Asset decode validation.
@@ -197,7 +205,8 @@ Acceptance criteria:
 
 Deliverables:
 
-- QR inventory administration.
+- QR batch administration (`qr_batches`).
+- QR inventory administration (`qr_codes`).
 - Business and customer management.
 - Manual order recording.
 - Order items and price snapshots.
@@ -211,7 +220,11 @@ Acceptance criteria:
 - Orders support multiple products and quantities.
 - Historical agreed prices remain unchanged.
 - No payment data is stored or exposed.
-- Physical QR inventory reconciles with orders.
+- Physical QR inventory reconciles with QR batches and order-item quantities.
+- Concurrent assignment cannot exceed an order item's purchased quantity.
+- Basic-to-Pro upgrade preserves public ID and original sale references,
+  while counting against the upgrade line exactly once.
+- Retired/voided IDs cannot be reused or reactivated.
 - Protected actions require administrator authorization.
 - Sensitive actions are auditable.
 
@@ -326,22 +339,24 @@ Verify:
 
 Test the following complete workflow:
 
-1. Generate a QR batch.
-2. Export its manifest.
-3. Decode-test generated assets.
-4. Reconcile assets with inventory.
-5. Record a sale.
-6. Assign a Basic QR.
-7. Verify its Google review destination.
-8. Activate and scan it.
-9. Change its stored destination.
-10. Scan the same physical QR again.
-11. Upgrade it to Pro.
-12. Verify the same QR displays the Pro page.
-13. Pause the QR.
-14. Verify paused behaviour.
-15. Retire the QR.
-16. Verify inactive behaviour.
+1. Create a `qr_batches` record and generate QR identities.
+2. Export the private manifest and record its SHA-256 hash.
+3. Decode-test every generated asset.
+4. Reconcile actual QR rows, files, hashes and manifest.
+5. Record quality approval and print approval.
+6. Verify physical print samples and record print completion.
+7. Record an order and its product line.
+8. Assign a Basic QR under a row lock and verify allocation count.
+9. Verify its Google review destination.
+10. Activate and scan it.
+11. Change its stored destination.
+12. Scan the same physical QR again.
+13. Upgrade it to Pro using a new upgrade order item.
+14. Verify the same QR displays the Pro page and original order references remain unchanged.
+15. Pause the QR.
+16. Verify paused behaviour.
+17. Retire the QR.
+18. Verify inactive behaviour and permanent non-reuse.
 
 ### 5.5 Physical QR testing
 
@@ -359,7 +374,7 @@ Digital QR validation alone is insufficient.
 ## 6. Release and deployment rules
 
 - Develop locally first.
-- Use the Supabase CLI local stack with synthetic data for testing; reserve the single hosted Supabase project for production.
+- Prefer a Supabase CLI local stack with synthetic data once adopted; the current hosted project is protected and must not be treated as a disposable test database.
 - Review preview deployments before release.
 - Verify environment variables independently.
 - Review SQL migrations before execution.
@@ -402,28 +417,41 @@ Unless separately approved, do not build:
 
 ## 9. Current implementation status
 
-At the Version 1.3 documentation baseline:
+As of 8 December 2026 (IST):
 
 | Item | Status |
 |---|---|
-| Initial Next.js project | Created and previously verified |
-| Private GitHub repository | Created and previously verified |
-| Documentation | Prepared; final consistency review pending |
-| Project-specific AGENTS.md | Review pending |
-| Local Supabase CLI stack | Not confirmed |
-| Database migrations | Not implemented |
-| QR inventory generator | Not implemented |
-| QR resolver | Not implemented |
-| Basic assignment workflow | Not implemented |
-| Public platform website | Not implemented |
-| Pro backend | Not implemented |
-| Customer dashboard | Not implemented |
+| Next.js starter repository | Uploaded and inspected; application features not started |
+| Private GitHub repository | Previously reported created; current remote/branch must be rechecked |
+| Project documentation | Seven-file documentation baseline reconciled; application implementation not started |
+| Project-specific AGENTS.md | Present; reviewed at a high level; follow its Next.js documentation rule |
+| Hosted Supabase project | Existing project contains initial schema and first admin account |
+| Nine-table schema and RLS enablement | Reported executed and structurally checked |
+| SQL RPCs, triggers and grants | Reported installed; definitions/grants inspected |
+| Customer JWT and cross-customer tests | Pending |
+| Supabase CLI local stack | Recommended; not confirmed/configured |
+| Version-controlled migration history | Not established; current scripts were run through SQL Editor |
+| QR ID generator and batch manifest | Not implemented |
+| QR asset generation and physical printing | Not implemented |
+| HTTP QR resolver route | Not implemented |
+| Basic QR assignment and activation | Not end-to-end tested |
+| Pro registration and customer dashboard | Not implemented |
 | Sales administration | Not implemented |
 | Custom website workflow | Not implemented |
-| Production deployment | Not started |
+| Sample website gallery | Deliberately deferred until the final phase |
+| Vercel configuration / deployment | Not verified / not started |
 
-Update statuses only after implementation and verification.
+### Development gate
 
----
+Application foundation work may begin against the reviewed schema, but
+database-dependent features must be wired only after inspecting the
+actual installed RPC signatures and return shapes. Add automated and
+manual integration tests alongside each workflow. Complete customer
+authorization, cross-customer isolation, idempotency, concurrency,
+Storage, resolver and recovery tests before production use.
 
-**Reference:** `docs/00-master-blueprint.md`
+The founder manually executes commands and SQL. Never state that a
+command, migration, test or deployment has run unless its output has
+been supplied and checked.
+
+**Version 1.4 — 8 December 2026 (IST):** Reconciles the roadmap with the reported installed SQL baseline, clarifies the unconfirmed development database target, records application implementation as not started, and defers full behavioural testing until feature integration while retaining the full pre-production test gate.

@@ -2,9 +2,9 @@
 # Environments and Deployment
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.1
+**Document version:** 1.2
 **Last updated:** 8 December 2026 (IST)
-**Status:** Approved environment architecture; implementation not verified
+**Status:** One hosted Supabase project exists and contains the initial SQL implementation; its production/test role is not yet confirmed. Local Supabase CLI workflow is recommended but not yet confirmed.
 
 ---
 
@@ -37,14 +37,16 @@ Use dedicated resources for this platform, separate from GymDesk24 and MyMenu:
 
 - Local project directory.
 - Private GitHub repository.
-- Exactly one hosted Supabase project for production.
-- Supabase CLI local stack for development and testing.
+- Exactly one hosted Supabase project; no second hosted project is approved.
+- Supabase CLI local stack is the recommended development/testing target, but founder confirmation and setup are pending.
 - Its own Vercel project when deployment is configured.
 - Environment variables, migrations and Storage buckets.
 
-The founder explicitly approved this arrangement on 8 December 2026 (IST).
-Do not create a second hosted development or staging Supabase project unless
-that decision is explicitly changed later.
+The founder explicitly approved using one hosted Supabase project and
+not creating a second hosted development/staging project on
+8 December 2026 (IST). The founder has not yet explicitly confirmed
+adoption of the Supabase CLI local stack. Treat that as the recommended
+approach, not an approved or configured environment decision.
 
 Never reuse another product's production database, credentials or
 deployment configuration.
@@ -69,30 +71,31 @@ Use synthetic test users, businesses, QR records and orders only. Local
 test data must not be copied from real production customers. Local data
 may be reset when appropriate because it is not production data.
 
-### 4.2 Hosted production Supabase
+**Current status:** the local Supabase CLI stack has not been confirmed
+or configured. Do not claim that local integration testing is available
+until the CLI/Docker setup is installed and verified.
 
-There is exactly one hosted Supabase project. It is reserved for real
-production operations and customer data.
+### 4.2 Existing hosted Supabase project — role not yet confirmed
+
+Exactly one hosted Supabase project exists. It contains the initial nine-table SQL implementation and the first administrator account. The founder has not yet explicitly designated this project as production or approved it as a development/test target. Treat it as a protected environment until that decision and a safe test arrangement are established.
 
 Requirements:
 
-- Production application configuration points to this hosted project.
-- Do not use production customer records as test fixtures.
-- Do not perform routine feature testing by creating, modifying or deleting
-  production records.
-- Do not treat the production project as a sandbox.
-- Review and explicitly approve remote migrations, data corrections and
-  destructive operations; establish an appropriate recovery plan first.
+- Do not assume this project is a sandbox or production-ready.
+- Do not use real customer records as test fixtures.
+- Do not run destructive tests, reset commands or unreviewed migrations against it.
+- Do not create real customer operations until its intended role and recovery safeguards are confirmed.
+- Review and explicitly approve remote migrations, data corrections and destructive operations.
 
-No second hosted development/staging Supabase project is part of the
-approved architecture.
+No second hosted development/staging Supabase project is part of the approved architecture.
 
 ### 4.3 Preview deployments
 
 A hosting-provider preview deployment may be used to review a build, but
 it must not silently run data-mutating tests against production. Until a
-separate safe preview-data arrangement is deliberately designed, use the
-local Next.js and local Supabase stack for integration tests. Verify every
+safe test-data target is deliberately established, do not run data-mutating
+integration tests against the existing hosted project. A local Supabase CLI
+stack is the recommended option, but setup is not yet confirmed. Verify every
 preview deployment's environment variables before using it.
 
 Production authentication must have email verification and account
@@ -130,10 +133,10 @@ The service-role key must remain server-side.
 
 Maintain configuration for:
 
-- Local development: local Next.js application and local Supabase stack.
+- Local development: local Next.js application; local Supabase stack is recommended but not yet confirmed/configured.
 - Preview deployment: only the deliberately configured, verified values
   for that preview; do not assume it is safe for data-mutating tests.
-- Production deployment: the single hosted production Supabase project.
+- Hosted deployment: use the existing hosted Supabase project only after its role is explicitly confirmed and the target configuration is approved.
 
 Local and hosted Supabase URLs and keys are different. Never point local
 feature development at production by accident.
@@ -218,8 +221,9 @@ the Supabase CLI target before any remote migration command.
 Use preview deployments to review application changes before release.
 A preview deployment is not automatically a staging environment. Unless
 a safe non-production data arrangement is explicitly configured, do not
-run data-mutating integration tests against the hosted production project;
-run those tests locally against the local Supabase stack.
+run data-mutating integration tests against the existing hosted Supabase
+project. The local Supabase CLI stack is the recommended test target, but
+it must be installed and verified before relying on it.
 
 Verify:
 
@@ -378,7 +382,7 @@ before executing commands; this table is not proof of current live state.
 | Local Next.js project | Scaffold created; verify current local files before changes |
 | Private GitHub repository | Created and previously verified; verify current remote/branch |
 | Supabase CLI local stack | Not confirmed configured |
-| Single hosted production Supabase project | Not confirmed created |
+| Existing hosted Supabase project | Exists; nine-table SQL implementation and first admin reported; final role not confirmed |
 | Second hosted development/staging Supabase project | Not part of the approved architecture |
 | Vercel project | Not confirmed created |
 | Preview deployment | Not confirmed |
@@ -410,3 +414,21 @@ Production launch is not permitted until:
 ---
 
 **Reference:** `docs/00-master-blueprint.md`
+
+**Version 1.2 — 8 December 2026 (IST):** Reconciles environment status with the reported hosted SQL installation, clarifies that the hosted project's final role remains unconfirmed, and distinguishes SQL Editor scripts from a version-controlled migration history.
+
+
+## 18. Current environment status — 8 December 2026 (IST)
+
+- One hosted Supabase project exists and has the initial nine-table SQL
+  implementation plus the first administrator account.
+- The founder has not reported configuring a Supabase CLI local stack.
+- No second hosted development/staging Supabase project is approved.
+- The current hosted project's intended role (production versus
+  protected initial environment) must be clarified before real customer
+  onboarding or destructive tests.
+- SQL Editor execution does not establish a version-controlled migration
+  history. Before further schema changes, decide how to baseline and
+  version the already-installed schema without accidentally reapplying
+  destructive scripts.
+- Vercel deployment and production domain configuration are not verified.

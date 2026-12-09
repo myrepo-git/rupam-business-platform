@@ -4,15 +4,15 @@
 > reconciliation is part of the platform. Orders record agreed products,
 > commercial values and fulfilment only. Manual money collection occurs
 > outside the platform. See `04-decisions-log.md` and
-> `01-database-and-security.md` version 1.3.
+> `01-database-and-security.md` version 1.4.
 
 # Rupam Barman --- Business QR & Website Platform
 
 ## Master Product, Architecture, Operations and Build Blueprint
 
 **Document ID:** RB-BP-MASTER\
-**Version:** 1.3\
-**Status:** Approved corrected development baseline; implementation not started\
+**Version:** 1.4\
+**Status:** Approved product and architecture baseline; database SQL installed; application implementation not started\
 **Owner:** Rupam Barman\
 **Primary domain:** `rupambarman.com`\
 **Last revised:** 8 December 2026 (IST)\
@@ -26,7 +26,7 @@
 This document is the maintained master reference for product definition,
 commercial model, architecture, operations, security and build
 sequencing. The original Word blueprint is retained as historical source
-material. Version 1.3 is the current consolidated documentation baseline; earlier versions are retained in the revision history.
+material. Version 1.4 is the current consolidated documentation baseline; earlier versions are retained in the revision history.
 It records approved decisions and identified technical gates; it does not
 claim that the software has been implemented.
 
@@ -352,12 +352,16 @@ projects. Never reuse their folders, repositories, Supabase/Vercel
 projects, environment files, credentials or deployment configuration.
 
 Use a dedicated local folder, private GitHub repository, hosting
-project and exactly one hosted Supabase project for production. Use the
-Supabase CLI local stack for development and testing with synthetic
-data. Do not create a second hosted Supabase project. Do not use the
-production database for routine development or test fixtures. Apply
-migrations to the local stack first, test them, then apply reviewed
-migrations to the single hosted production project.
+project and exactly one hosted Supabase project. The founder has
+confirmed that there will not be a second hosted Supabase project.
+The local Supabase CLI stack remains the recommended development and
+testing approach, but its adoption has not yet been explicitly confirmed.
+The current hosted Supabase project already contains the initial schema
+installed through the SQL Editor and the first administrator account.
+Until a safe non-production database target is established, do not use
+that hosted database for destructive or routine test fixtures. Do not
+assume it is production-ready merely because it contains the initial
+schema.
 
 Keep `.env.local` ignored by Git. Maintain `.env.example` with variable
 names and safe placeholders only. Service-role key is server-only.
@@ -375,80 +379,50 @@ Initial commit: `05432ba` ---
 `chore: initialize Rupam Business Platform`
 
 The initial local build and lint checks passed at setup time. Re-check
-current state before changes. At the time of the setup record, no
-Supabase or Vercel project had been confirmed as created.
+current state before changes. The hosted Supabase project now contains
+the reported nine-table SQL implementation and first administrator.
+Vercel project creation/configuration remains unverified. The historical
+setup record below must not be read as the current Supabase status.
 
 # 8. Database design baseline
 
-Initial logical tables:
+The approved logical database design contains **nine tables**:
 
-  Table                     Purpose
-  ------------------------- --------------------------------------------
-  `profiles`                Auth user role and approval state
-  `business_profiles`       Smart QR Pro public/editable information
-  `qr_codes`                Universal Basic/Pro physical QR inventory
-  `registration_requests`   Manual Pro onboarding
-  `orders`                  Agreed orders and fulfilment only; no payment data
-  `order_items`             Product/quantity/price snapshots per order
-  `business_sites`          Custom website delivery tracking
+| Table | Purpose |
+|---|---|
+| `profiles` | Supabase Auth-linked account, role and account status |
+| `business_profiles` | One approved Pro business profile per customer account |
+| `qr_batches` | QR generation, manifest integrity, quality checks and print control |
+| `qr_codes` | Permanent QR identity, physical inventory and current assignment |
+| `registration_requests` | Manual Pro onboarding and administrator decision |
+| `orders` | Agreed commercial order snapshots and fulfilment only; no payment data |
+| `order_items` | Product, quantity and agreed-price snapshots |
+| `business_sites` | Custom website delivery and deployment tracking |
+| `admin_audit_logs` | Append-only record of sensitive administrative operations |
 
-Add further tables only when justified (for example, a durable audit log
-or general business/customer entity). Avoid unnecessary duplicated
-ownership/contact data.
+The detailed schema, fields, relationships, constraints, state transitions,
+permissions and transactional operations are defined in
+`01-database-and-security.md` version 1.4. That specification is the
+implementation reference for SQL. Do not independently redefine columns
+in this master summary.
 
-### `profiles`
+Key database invariants:
 
-Auth user ID, role (customer/administrator), account status
-(pending/approved/rejected/suspended), timestamps. No passwords.
-Role/approval are not user-editable.
-
-### `business_profiles`
-
-Business name/description, logo and approved image references,
-phone/WhatsApp, address/Maps URL, Google review URL, website/social
-links, owner user reference, status and timestamps. Customer edits only
-permitted fields. Public access returns only fields designated public.
-
-### `qr_codes`
-
-Internal key; unique random public ID; print-batch reference;
-`inventory_status`; `assignment_status`; nullable product mode; optional
-Pro business profile; related order/order-item references; approved
-Basic Google review URL; relevant timestamps and audit actor references.
-Add constraints for uniqueness and valid state/mode combinations. Public
-resolver reads only minimum fields.
-
-### `registration_requests`
-
-Business name, requester name, necessary contact details, related order,
-request status, reviewer, decision timestamp and internal notes.
-Requesters cannot set approval/reviewer fields.
-
-### `orders` and `order_items`
-
-Order reference, necessary customer/business details, dates, agreed
-subtotal/adjustments/total, fulfilment status and notes. No payment
-collection or payment-state fields. Each order item snapshots product
-code/name, quantity, agreed unit price and line total.
-
-### `business_sites`
-
-Business/contact reference, unique slug, related order, status
-(planned/in progress/testing/live/paused/retired), deployment and update
-dates, optional source/deployment reference. It tracks the site; it does
-not store source HTML in the database.
-
-### Relationship rules
-
--   Pro profile references owner through Auth user ID.
--   Pro QR references intended business profile.
--   Basic QR references assignment/order and stores approved destination
-    server-side.
--   Order contains multiple order items.
--   QR can reference relevant order item for stock reconciliation.
--   Site references its order and unique slug.
--   Specify foreign keys, delete behaviour, constraints and indexes in
-    migrations.
+- QR public IDs are cryptographically random, globally unique, immutable
+  and never reused.
+- QR batch membership is immutable after generation.
+- A customer-assigned QR cannot be transferred to another customer.
+- Basic-to-Pro upgrades preserve the public ID and original sale references;
+  current service references move to the upgrade order item.
+- Current QR allocation is counted once using `current_order_item_id`,
+  under an order-item row lock, so concurrent assignment cannot exceed
+  purchased quantity.
+- Business profile ownership is immutable in V1; no transfer workflow
+  exists.
+- QR state changes and their audit records commit in one transaction.
+- Public QR resolution never exposes raw QR, order, profile or audit rows.
+- Orders store agreed commercial values and fulfilment only; no payment
+  information is stored.
 
 # 9. Security and privacy
 
@@ -662,8 +636,8 @@ separate customer domains or automated shipping/fulfilment.
 
   No multi-owner/staff roles in V1    Approved
 
-  One hosted production Supabase plus Approved
-  local Supabase CLI testing
+  One hosted Supabase project; no second  Approved
+  hosted project. Local CLI workflow     Not yet confirmed
 
   `order_items` table                 Required schema refinement
 
@@ -683,8 +657,8 @@ separate customer domains or automated shipping/fulfilment.
 5. Review all changes before staging.
 6. Commit and push the finalized documentation to the existing private
    GitHub repository.
-7. Install and verify the Supabase CLI local stack; configure the one
-   hosted Supabase project for production only.
+7. Decide whether to adopt and install the recommended Supabase CLI
+   local stack; do not create a second hosted Supabase project.
 8. Configure environment variables and verify `.env.local` remains
    ignored.
 9. Finalize database schema, constraints, indexes, RLS and administrator
@@ -763,8 +737,33 @@ documented.
 
 **Version 1.0 — 6 December 2026 (IST):** Initial consolidated development blueprint.
 
-**Version 1.3 — 8 December 2026 (IST):** Reconciles the approved no-payment-data rule, one-hosted-production-Supabase plus local-Supabase environment model, current implementation status and the corrected implementation sequence. This is a documentation update; it does not claim that code, migrations or cloud resources have been implemented.
+**Version 1.4 — 8 December 2026 (IST):** Synchronizes the blueprint with the nine-table SQL implementation installed in the existing hosted Supabase project, records the first administrator bootstrap and structural verification evidence, and distinguishes those checks from pending behavioural/security tests. Clarifies that no second hosted Supabase project is approved while local Supabase CLI adoption remains unconfirmed.
 
 **Pre-baseline working drafts — 5 December 2026 (IST):** Earlier internal drafts explored the universal pre-printed platform QR architecture and project-isolation protocol. Their decisions were reviewed and consolidated into the Version 1.0 baseline.
 
-**End of Version 1.3 master blueprint.**
+**End of Version 1.4 master blueprint.**
+
+
+## Implementation status addendum — 8 December 2026 (IST)
+
+The initial nine-table schema and supporting SQL operations/security
+scripts were executed in the existing hosted Supabase project through
+the Supabase SQL Editor. The first administrator was bootstrapped
+successfully. Reported structural checks confirmed the nine tables,
+RLS enablement, expected policy/function grants, trigger inventory,
+absence of payment tables/columns, and the malformed QR resolver
+returning `not_found`.
+
+These are founder-reported execution results and metadata/structural
+checks. They do not prove end-to-end authorization with real customer
+JWTs, customer-to-customer isolation, transaction concurrency, Storage
+policies, QR image generation/scan behaviour, or application integration.
+Those remain pending. The SQL Editor package is not a version-controlled
+Supabase migration history. The execution order differed from the
+package's prescribed sequence: operation script `006` was run before
+security script `005`; both reported success. This deviation must be
+reviewed before further database changes.
+
+The hosted project must not be assumed to be a safe test sandbox or
+production-ready. Confirm its intended role and establish a safe test
+target before destructive tests or live customer use.

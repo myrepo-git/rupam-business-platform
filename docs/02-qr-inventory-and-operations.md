@@ -2,7 +2,7 @@
 # QR Inventory and Operations
 ## Rupam Barman Business QR & Website Platform
 
-**Document version:** 1.2
+**Document version:** 1.4
 **Last updated:** 8 December 2026 (IST)
 **Status:** Approved operational baseline
 
@@ -49,7 +49,14 @@ Requirements:
 - URL-safe representation.
 - No sequential or predictable IDs.
 - No customer name, phone number or business information embedded.
+- Use 16 cryptographically secure random bytes (128 bits), encoded as
+  26-character uppercase Crockford Base32. The first character is `0`–`7`;
+  exclude ambiguous `I`, `L`, `O` and `U`.
+- Enforce global database uniqueness, immutable `public_id`, immutable
+  `batch_id`, and prohibit QR-row deletion through normal application roles.
 - No reuse of IDs, including retired or voided IDs.
+- A QR assigned to one customer/business relationship must never be
+  transferred to another customer. A replacement receives a new ID.
 
 The generator must check uniqueness before accepting an ID.
 
@@ -59,22 +66,32 @@ Unknown or invalid IDs must never resolve to arbitrary destinations.
 
 QR codes are generated in controlled batches before printing.
 
-Each batch must have:
+Each batch is a database record in `qr_batches` and must have:
 
-- Unique batch reference.
-- Generation date.
-- Number of QR codes.
-- Generated QR IDs.
-- Generation status.
-- Print status.
-- Corresponding asset filenames.
+- Unique immutable batch reference (`batch_code`).
+- Planned QR count.
+- Generator version.
+- Creation actor and timestamp.
+- Batch status and quality/print approval actor/timestamps.
+- Private manifest object path and SHA-256 hash.
+- Internal notes for exceptions.
 
-A CSV batch manifest must map every QR ID to its filename, batch and
-inventory state.
+Each `qr_codes` row references exactly one batch. Batch membership and
+public IDs are immutable. Actual QR count is derived from QR rows; do not
+store a separately mutable generated count.
 
-The manifest is an operational record and must be backed up.
+The private CSV manifest maps every QR ID to its filename and asset hash.
+Hash the exact canonical manifest bytes and store the SHA-256 digest.
+Do not put the manifest or internal QR inventory in a public Storage bucket.
 
-Do not regenerate or overwrite an existing batch casually.
+Batch states:
+
+`generated → quality_checked → print_approved → printed → closed`
+
+An administrator may quarantine a batch when a discrepancy is found.
+Quarantine blocks unassigned stock from further assignment pending review.
+A closed batch is terminal. Never regenerate by overwriting an existing
+batch; void affected unassigned stock and create replacement IDs in a new batch.
 
 ## 5. QR printing and quality control
 
@@ -99,8 +116,11 @@ Physical testing must include:
 - Realistic scanning distances and angles.
 - Actual acrylic stand dimensions and printed materials.
 
-A batch must not be marked print-ready or printed until the relevant
-checks have passed.
+A batch must not be marked `quality_checked` or `print_approved` until
+the database count equals `planned_count`, every asset exists and decodes
+to the exact expected URL, manifest and asset hashes match, and the
+reviewer records approval. Physical sample scanning is a separate required
+human check before the batch is marked printed.
 
 A centre logo is optional. Use it only if applicable brand rules permit
 it and scan tests pass. Maintain a plain QR fallback.
@@ -144,14 +164,21 @@ Examples:
 - A newly generated QR is unassigned.
 - An unassigned QR has no active product mode or customer destination.
 - A printed QR may remain unassigned until sold.
-- An assigned QR has a valid business/order relationship.
+- An assigned QR has immutable original order/order-item references and
+  a current order/order-item reference.
+- The current order item is the single allocation reference used for
+  quantity reconciliation; never count origin and current references
+  together because they are identical before upgrade.
 - An assigned but not activated QR must not perform its normal
   customer-facing action.
 - Active Basic requires an approved Google review destination and
   appropriate assignment/order reference.
 - Active Pro requires its intended Pro business profile.
 - Paused QR codes must not perform their normal active behaviour.
-- Retired or voided QR codes must not be casually reactivated.
+- Retired or voided QR codes must never be reactivated. `voided` is only
+for defective/unusable stock before customer assignment. A customer-assigned
+QR is retired, not voided. Both terminal identities remain permanently
+reserved.
 
 Physical printing progress must never be confused with customer
 assignment or activation.
@@ -297,7 +324,15 @@ Requirements:
 - Associate the approved Pro business profile.
 - Verify the Pro landing page.
 - Test the original physical QR after the change.
-- Record the upgrade as an auditable administrative action.
+- Preserve immutable `origin_order_id` and `origin_order_item_id`.
+- Set `current_order_id` and `current_order_item_id` to the new
+  `BASIC_TO_PRO_UPGRADE` order/item.
+- Count the upgraded QR against the upgrade order item's quantity exactly
+  once; do not double-count the original Basic line.
+- Verify the Pro profile belongs to the same intended customer. V1 has
+  no QR transfer or business ownership-transfer workflow.
+- Record the before/after state and operation idempotency key in the
+  audit record, in the same database transaction.
 
 No new QR printing should normally be necessary.
 
@@ -311,9 +346,12 @@ Normally, no QR reprint is required.
 
 ### Damaged physical stand
 
-Replace the physical stand according to the applicable replacement
-policy. Keep the original QR assignment safe until the replacement
-decision is recorded.
+A replacement stand receives a new QR identity. For a never-assigned
+defective item, void the old ID and generate a replacement in a new batch.
+For an already customer-assigned item, pause or retire the old identity
+according to the service decision, preserve its history, and assign a new
+identity through a controlled replacement order/operation. Never move the
+old public ID to the replacement stand or another customer.
 
 ### QR printed incorrectly
 
@@ -355,8 +393,10 @@ Record sensitive actions, including:
 - Inventory corrections.
 - Administrative ownership or assignment changes.
 
-Audit records should identify the actor, action, affected record and
-timestamp.
+Audit records should identify the actor, action, affected record,
+timestamp, operation idempotency key, and minimal before/after state.
+The state change and audit insert must occur in the same transaction.
+Retrying an operation with the same key must not duplicate the operation.
 
 Customers must not be able to modify administrative audit history.
 
@@ -394,21 +434,22 @@ Customers cannot directly change QR destinations or assignment states.
 
 ## 16. Implementation status
 
-At the Version 1.3 documentation baseline:
+At the 8 December 2026 implementation baseline:
 
-- QR architecture: Approved.
-- QR ID generation: Not implemented.
-- Batch manifest: Not implemented.
-- QR asset generation: Not implemented.
-- QR printing workflow: Not implemented.
-- Resolver: Not implemented.
-- Assignment workflow: Not implemented.
-- Activation workflow: Not implemented.
-- Audit workflow: Not implemented.
-- Physical scan testing: Not completed.
-- Recovery procedure: Not tested.
+- QR architecture and nine-table database design: documented.
+- SQL schema, QR lifecycle guards and resolver RPC: executed in hosted Supabase; structural checks reported.
+- QR ID generation and manifest creation: not implemented.
+- QR asset generation and physical printing: not implemented.
+- HTTP resolver route and redirect/cache behaviour: not implemented.
+- End-to-end assignment and activation workflows: not behaviourally verified.
+- Audit RPC behaviour: grants/definitions inspected; end-to-end audit behaviour pending.
+- Physical scan testing: not completed.
+- Recovery procedure: not tested.
+- Customer JWT authorization and cross-customer isolation: pending.
 
 Update these statuses only after implementation and verification.
+
+**Version 1.4 — 8 December 2026 (IST):** Reconciles operational status with the installed nine-table SQL package and records that QR generation, physical production and end-to-end workflows remain unimplemented or unverified.
 
 ---
 

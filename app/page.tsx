@@ -343,7 +343,7 @@ export default function Home() {
         </Link>
         <p>Build thoughtfully. Grow intentionally.</p>
         <a href="#top">BACK TO TOP ↑</a>
-        <span>© {new Date().getFullYear()} RUPAM BARMAN</span>
+        <span>© 2026 RUPAM BARMAN</span>
       </footer>
     </main>
   );

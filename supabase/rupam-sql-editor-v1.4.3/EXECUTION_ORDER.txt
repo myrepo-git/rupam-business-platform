@@ -1,0 +1,25 @@
+RUPAM BUSINESS PLATFORM — SUPABASE SQL EDITOR EXECUTION ORDER v1.4.3
+
+PRE-FLIGHT: ALREADY COMPLETED
+000_pgcrypto_schema_check.sql -> reported pgcrypto 1.3 in schema extensions. Do not rerun unless requested.
+
+RUN THESE SQL FILES ONE AT A TIME, IN THIS EXACT ORDER:
+1. 01-schema/001_create_nine_tables.sql
+2. 02-integrity/002_integrity_and_guards.sql
+3. 03-operations/003_admin_order_batch_qr_operations.sql
+4. 03-operations/004_pro_registration_sites_upgrade.sql
+5. 04-security/005_rls_grants_and_public_resolver.sql
+6. 03-operations/006_admin_final_controls.sql
+
+THEN CREATE THE INTENDED AUTH USER IN SUPABASE AUTHENTICATION AND CONFIRM THE EMAIL.
+
+7. 04-security/007_first_admin_bootstrap_TEMPLATE.sql
+   First replace REPLACE_WITH_CONFIRMED_ADMIN_EMAIL with the exact confirmed email.
+   Execute this edited template once only, after scripts 1-6 succeed.
+
+8. 05-verification/008_schema_verification.sql (read-only)
+
+NOT SQL / DO NOT PASTE INTO SQL EDITOR:
+05-verification/009_behavioral_test_matrix.md
+
+STOP RULE: If any script errors, stop. Do not continue or blindly rerun. Send the complete output and exact filename for review.

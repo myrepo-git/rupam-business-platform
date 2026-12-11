@@ -2264,3 +2264,280 @@ h2 em {
     padding: 70px 0;
   }
 }
+
+
+
+/* PUBLIC SMART QR BUSINESS PAGE — BEGIN */
+
+.qr-shell {
+  min-height: 100svh;
+  padding: 24px 18px 40px;
+  background: var(--paper);
+}
+
+.qr-page {
+  width: min(100%, 760px);
+  margin: 0 auto;
+}
+
+.qr-topbar {
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.qr-platform-brand {
+  font-size: 17px;
+  font-weight: 850;
+  letter-spacing: -1.1px;
+}
+
+.qr-platform-brand span,
+.qr-brand-mark span {
+  color: var(--green-light);
+}
+
+.qr-topbar-label,
+.qr-eyebrow,
+.qr-hero-caption {
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.qr-topbar-label {
+  color: var(--muted);
+}
+
+.qr-business-hero {
+  padding: clamp(52px, 10vw, 88px) 0 34px;
+}
+
+.qr-eyebrow {
+  margin: 0;
+  color: var(--green-light);
+}
+
+.qr-business-hero h1 {
+  max-width: 680px;
+  margin: 18px 0 0;
+  font-size: clamp(38px, 8vw, 68px);
+  line-height: 0.99;
+  letter-spacing: -0.065em;
+  overflow-wrap: anywhere;
+}
+
+.qr-business-description {
+  max-width: 590px;
+  margin: 22px 0 0;
+  color: #555d55;
+  font-size: 15px;
+  line-height: 1.8;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.qr-hero-rule {
+  width: 100%;
+  height: 1px;
+  margin-top: 42px;
+  background: var(--line);
+}
+
+.qr-hero-caption {
+  margin: 13px 0 0;
+  color: var(--muted);
+}
+
+.qr-actions {
+  display: grid;
+  gap: 10px;
+}
+
+.qr-action {
+  min-height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 17px 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  transition:
+    border-color 160ms ease,
+    transform 160ms ease,
+    background 160ms ease;
+}
+
+.qr-action:hover {
+  transform: translateY(-1px);
+  border-color: var(--green-light);
+}
+
+.qr-action-primary {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+.qr-action-primary:hover {
+  background: var(--green-light);
+  border-color: var(--green-light);
+}
+
+.qr-action strong,
+.qr-action small {
+  display: block;
+}
+
+.qr-action strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.qr-action small {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.qr-action-primary small {
+  color: rgb(255 255 255 / 72%);
+}
+
+.qr-action-arrow {
+  flex: 0 0 auto;
+  font-size: 20px;
+}
+
+.qr-address-block,
+.qr-social-section {
+  margin-top: 42px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.qr-address-block > p:last-child {
+  margin: 12px 0 0;
+  color: #555d55;
+  font-size: 14px;
+  line-height: 1.75;
+  white-space: pre-line;
+}
+
+.qr-social-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.qr-social-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--white);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.qr-social-links a span {
+  color: var(--green-light);
+}
+
+.qr-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 58px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.qr-footer a {
+  color: var(--green);
+  font-weight: 650;
+}
+
+.qr-status-shell {
+  display: grid;
+  place-items: center;
+}
+
+.qr-status-card {
+  width: min(100%, 520px);
+  padding: clamp(28px, 7vw, 52px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--white);
+}
+
+.qr-brand-mark {
+  margin-bottom: 48px;
+  font-size: 24px;
+  font-weight: 850;
+  letter-spacing: -1.5px;
+}
+
+.qr-status-card h1 {
+  margin: 16px 0 0;
+  font-size: clamp(30px, 7vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+}
+
+.qr-status-message {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.qr-status-footer {
+  margin-top: 48px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.4px;
+}
+
+@media (min-width: 700px) {
+  .qr-shell {
+    padding: 34px 28px 56px;
+  }
+
+  .qr-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .qr-action-primary {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qr-action {
+    transition: none;
+  }
+
+  .qr-action:hover {
+    transform: none;
+  }
+}
+
+/* PUBLIC SMART QR BUSINESS PAGE — END */

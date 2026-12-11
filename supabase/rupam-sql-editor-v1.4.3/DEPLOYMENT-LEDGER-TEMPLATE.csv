@@ -1,0 +1,9 @@
+sequence,filename,sha256,executed_at_ist,operator,sql_editor_result,verification_result,notes
+1,01-schema/001_create_nine_tables.sql,,,,,,
+2,02-integrity/002_integrity_and_guards.sql,,,,,,
+3,03-operations/003_admin_order_batch_qr_operations.sql,,,,,,
+4,03-operations/004_pro_registration_sites_upgrade.sql,,,,,,
+5,04-security/005_rls_grants_and_public_resolver.sql,,,,,,
+6,03-operations/006_admin_final_controls.sql,,,,,,
+7,04-security/007_first_admin_bootstrap_TEMPLATE.sql,,,,,,
+8,05-verification/008_schema_verification.sql,,,,,,

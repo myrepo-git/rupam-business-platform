@@ -1,10 +1,13 @@
 
 import { redirect } from "next/navigation";
+import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import AdminRequestReview from "./request-review";
 import LogoutButton from "@/app/dashboard/logout-button";
+import CreateQrBatchForm from "./qr-batches/create-batch-form";
+import QrArtworkSection from "./qr-batches/artwork-section";
 
 export const instant = false;
 
@@ -58,9 +61,11 @@ export default async function AdminPage() {
     return (
       <main className="mx-auto max-w-5xl px-5 py-12">
         <h1 className="text-3xl font-semibold">Admin panel</h1>
+
         <p className="mt-4 text-sm text-red-600">
           Unable to load registration requests. Please refresh the page.
         </p>
+
         <div className="mt-6">
           <LogoutButton />
         </div>
@@ -99,6 +104,23 @@ export default async function AdminPage() {
         </div>
       </header>
 
+      <section className="mt-10 rounded-xl border p-5">
+        <div>
+          <h2 className="text-xl font-semibold">
+            QR inventory · Create batch
+          </h2>
+
+          <p className="mt-1 text-sm text-gray-600">
+            Create permanent QR identities in the database. This step does
+            not generate QR artwork or make the batch print-ready.
+          </p>
+        </div>
+
+        <CreateQrBatchForm initialOperationKey={randomUUID()} />
+      </section>
+
+      <QrArtworkSection />
+
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">
@@ -113,6 +135,7 @@ export default async function AdminPage() {
         {requests.length === 0 ? (
           <div className="mt-5 rounded-xl border p-6">
             <p className="font-medium">No pending requests</p>
+
             <p className="mt-1 text-sm text-gray-600">
               New customer requests will appear here.
             </p>
@@ -132,10 +155,13 @@ export default async function AdminPage() {
 
                     <p className="mt-1 text-sm text-gray-500">
                       Submitted{" "}
-                      {new Date(request.created_at).toLocaleString("en-IN", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
+                      {new Date(request.created_at).toLocaleString(
+                        "en-IN",
+                        {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }
+                      )}
                     </p>
                   </div>
 

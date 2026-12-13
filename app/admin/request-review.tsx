@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -24,7 +25,9 @@ export default function AdminRequestReview({ requestId }: Props) {
     }
 
     if (decision === "approve" && !verified) {
-      setMessage("Confirm that you have manually verified the customer's identity.");
+      setMessage(
+        "Confirm that you have manually verified the customer's identity."
+      );
       return;
     }
 
@@ -47,7 +50,8 @@ export default function AdminRequestReview({ requestId }: Props) {
           p_operation_key: crypto.randomUUID(),
           p_request_id: requestId,
           p_decision: decision,
-          p_manual_identity_verified: decision === "approve" ? verified : false,
+          p_manual_identity_verified:
+            decision === "approve" ? verified : false,
           p_reason: reason.trim(),
         }
       );
@@ -61,9 +65,12 @@ export default function AdminRequestReview({ requestId }: Props) {
 
       if (
         result?.request_id !== requestId ||
-        result?.request_status !== (decision === "approve" ? "approved" : "rejected")
+        result?.request_status !==
+          (decision === "approve" ? "approved" : "rejected")
       ) {
-        throw new Error("The database returned an unexpected review result.");
+        throw new Error(
+          "The database returned an unexpected review result."
+        );
       }
 
       setMessage(
@@ -75,7 +82,9 @@ export default function AdminRequestReview({ requestId }: Props) {
       router.refresh();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Unable to review this request."
+        error instanceof Error
+          ? error.message
+          : "Unable to review this request."
       );
     } finally {
       setLoading(false);
@@ -85,9 +94,13 @@ export default function AdminRequestReview({ requestId }: Props) {
   return (
     <div className="space-y-4">
       <div>
-        <label className="block text-sm font-medium" htmlFor={`reason-${requestId}`}>
+        <label
+          className="block text-sm font-medium"
+          htmlFor={`reason-${requestId}`}
+        >
           Review reason
         </label>
+
         <textarea
           id={`reason-${requestId}`}
           value={reason}
@@ -106,8 +119,9 @@ export default function AdminRequestReview({ requestId }: Props) {
           onChange={(event) => setVerified(event.target.checked)}
           className="mt-1"
         />
+
         <span>
-          I have manually verified the customer's identity and business
+          I have manually verified the customer&apos;s identity and business
           information.
         </span>
       </label>

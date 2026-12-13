@@ -108,9 +108,10 @@ export default function BusinessPage() {
                 <a href="#products" className="bp-button bp-button-dark">
                   Explore products <span>↓</span>
                 </a>
-                <a href="/#contact" className="bp-text-link">
+
+                <Link href="/#contact" className="bp-text-link">
                   Talk about your business <span>↗</span>
-                </a>
+                </Link>
               </div>
             </div>
 
@@ -148,6 +149,7 @@ export default function BusinessPage() {
                 business <em>needs.</em>
               </h2>
             </div>
+
             <p className="bp-section-intro">
               Start with one solution. You do not need to buy everything.
               Choose the service that solves your current business need.
@@ -185,7 +187,8 @@ export default function BusinessPage() {
 
                 <div className="bp-product-divider" />
 
-                <p className="bp-includes-label">WHAT'S INCLUDED</p>
+                <p className="bp-includes-label">WHAT&apos;S INCLUDED</p>
+
                 <ul className="bp-feature-list">
                   {product.features.map((feature) => (
                     <li key={feature}>
@@ -237,6 +240,7 @@ export default function BusinessPage() {
                 <p>Compare the options and decide what suits your business.</p>
               </div>
             </div>
+
             <div className="bp-step">
               <span>02</span>
               <div>
@@ -244,6 +248,7 @@ export default function BusinessPage() {
                 <p>Share your business details and confirm the scope.</p>
               </div>
             </div>
+
             <div className="bp-step">
               <span>03</span>
               <div>
@@ -274,6 +279,7 @@ export default function BusinessPage() {
             <Link href="/login" className="bp-button bp-button-light">
               Pro Customer Login <span>↗</span>
             </Link>
+
             <Link href="/register" className="bp-account-register">
               New to Smart QR Pro? Submit a registration request.
             </Link>
@@ -334,7 +340,7 @@ export default function BusinessPage() {
         <div className="bp-container bp-contact-inner">
           <p className="bp-eyebrow">HAVE A BUSINESS REQUIREMENT?</p>
           <h2>
-            Let's find the
+            Let&apos;s find the
             <br />
             <em>right solution.</em>
           </h2>
@@ -342,6 +348,7 @@ export default function BusinessPage() {
             Tell me what your business does and what you want to improve.
             We can discuss the most suitable option.
           </p>
+
           <Link href="/#contact" className="bp-button bp-button-dark">
             Contact Rupam <span>↗</span>
           </Link>

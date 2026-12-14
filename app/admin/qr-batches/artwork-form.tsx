@@ -79,10 +79,13 @@ export default function QrArtworkForm({
             <ul className="mt-2 list-disc space-y-1 pl-5">
               <li>Only test batches are accepted.</li>
               <li>Maximum two QR codes per request.</li>
-              <li>PNG previews are generated temporarily.</li>
+              <li>SVG artwork previews are generated temporarily.</li>
               <li>No Storage uploads or database updates occur.</li>
               <li>QR destination begins with http://localhost:3000.</li>
-              <li>These files are for testing only. Do not print or distribute them.</li>
+              <li>
+                These files are for testing only. Do not print or distribute
+                them.
+              </li>
             </ul>
           </div>
 
@@ -117,39 +120,47 @@ export default function QrArtworkForm({
 
       {state.previews.length > 0 && (
         <div className="mt-6 space-y-5">
-          <h3 className="text-lg font-semibold">Generated QR previews</h3>
+          <h3 className="text-lg font-semibold">
+            Generated QR artwork previews
+          </h3>
 
           {state.previews.map((preview) => (
             <div
               key={preview.publicId}
               className="rounded-xl border p-4"
             >
-              <p className="break-all text-sm font-medium">
-                Public ID: {preview.publicId}
-              </p>
+              <div className="space-y-1">
+                <p className="break-all text-sm font-medium">
+                  Public ID: {preview.publicId}
+                </p>
 
-              <p className="mt-2 break-all text-xs text-gray-600">
-                Encoded destination: {preview.destination}
-              </p>
+                <p className="text-sm font-medium text-gray-700">
+                  Support reference: {preview.supportReference}
+                </p>
 
-              <div className="mt-4 flex justify-center rounded-lg bg-white p-3">
-                {/* Generated data URL is returned by our server action. */}
+                <p className="mt-2 break-all text-xs text-gray-600">
+                  Encoded destination: {preview.destination}
+                </p>
+              </div>
+
+              <div className="mt-4 flex justify-center rounded-lg bg-gray-100 p-3">
+                {/* Generated SVG artwork is returned by our server action. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={preview.dataUrl}
-                  alt={`Test QR code ${preview.publicId}`}
-                  width={320}
-                  height={320}
-                  className="h-auto w-full max-w-[320px]"
+                  alt={`Test QR artwork ${preview.publicId}`}
+                  width={600}
+                  height={760}
+                  className="h-auto w-full max-w-[420px]"
                 />
               </div>
 
               <a
                 href={preview.dataUrl}
-                download={`TEST-${preview.publicId}.png`}
+                download={`TEST-${preview.publicId}.svg`}
                 className="mt-4 inline-flex rounded-lg border px-4 py-2 text-sm font-medium"
               >
-                Download test PNG
+                Download test SVG artwork
               </a>
             </div>
           ))}

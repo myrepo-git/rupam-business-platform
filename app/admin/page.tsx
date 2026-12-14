@@ -94,6 +94,13 @@ export default async function AdminPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Link
+            href="/admin/orders"
+            className="rounded-lg border px-4 py-2 text-sm"
+          >
+            Orders
+          </Link>
+
+          <Link
             href="/business"
             className="rounded-lg border px-4 py-2 text-sm"
           >

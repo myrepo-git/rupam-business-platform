@@ -9,6 +9,7 @@ import LogoutButton from "@/app/dashboard/logout-button";
 import CreateQrBatchForm from "./qr-batches/create-batch-form";
 import QrArtworkSection from "./qr-batches/artwork-section";
 import QrBatchManagementSection from "./qr-batches/batch-management-section";
+import BasicQrOperationsSection from "./qr-batches/basic-qr-operations-section";
 
 export const instant = false;
 
@@ -134,6 +135,8 @@ export default async function AdminPage() {
       <QrArtworkSection />
 
       <QrBatchManagementSection />
+
+      <BasicQrOperationsSection />
 
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">

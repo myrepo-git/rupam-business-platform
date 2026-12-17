@@ -5,6 +5,8 @@ import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import LogoutButton from "@/app/dashboard/logout-button";
 import CreateOrderForm from "./create-order-form";
+import OrderFulfilmentForm from "./order-fulfilment-form";
+import type { OrderFulfilmentStatus } from "./actions";
 
 export const instant = false;
 
@@ -20,7 +22,7 @@ type Order = {
   subtotal: number;
   adjustment_amount: number;
   total_amount: number;
-  fulfilment_status: string;
+  fulfilment_status: OrderFulfilmentStatus;
   internal_notes: string | null;
 };
 
@@ -309,6 +311,15 @@ export default async function AdminOrdersPage({
                     </p>
                   </div>
                 )}
+
+                <div className="mt-5 border-t pt-4">
+                  <h4 className="text-sm font-semibold">Update fulfilment</h4>
+                  <OrderFulfilmentForm
+                    key={`${order.id}:${order.fulfilment_status}`}
+                    orderId={order.id}
+                    currentStatus={order.fulfilment_status}
+                  />
+                </div>
 
                 <p className="mt-4 break-all border-t pt-3 font-mono text-xs text-gray-400">
                   {order.id}

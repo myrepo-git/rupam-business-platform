@@ -8,6 +8,7 @@ import AdminRequestReview from "./request-review";
 import LogoutButton from "@/app/dashboard/logout-button";
 import CreateQrBatchForm from "./qr-batches/create-batch-form";
 import QrArtworkSection from "./qr-batches/artwork-section";
+import QrBatchManagementSection from "./qr-batches/batch-management-section";
 
 export const instant = false;
 
@@ -54,13 +55,15 @@ export default async function AdminPage() {
 
   const { data, error } = await supabase.rpc(
     "admin_list_pro_requests",
-    { p_status: "pending" }
+    { p_status: "pending" },
   );
 
   if (error) {
     return (
       <main className="mx-auto max-w-5xl px-5 py-12">
-        <h1 className="text-3xl font-semibold">Admin panel</h1>
+        <h1 className="text-3xl font-semibold">
+          Admin panel
+        </h1>
 
         <p className="mt-4 text-sm text-red-600">
           Unable to load registration requests. Please refresh the page.
@@ -123,10 +126,14 @@ export default async function AdminPage() {
           </p>
         </div>
 
-        <CreateQrBatchForm initialOperationKey={randomUUID()} />
+        <CreateQrBatchForm
+          initialOperationKey={randomUUID()}
+        />
       </section>
 
       <QrArtworkSection />
+
+      <QrBatchManagementSection />
 
       <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -141,7 +148,9 @@ export default async function AdminPage() {
 
         {requests.length === 0 ? (
           <div className="mt-5 rounded-xl border p-6">
-            <p className="font-medium">No pending requests</p>
+            <p className="font-medium">
+              No pending requests
+            </p>
 
             <p className="mt-1 text-sm text-gray-600">
               New customer requests will appear here.
@@ -162,13 +171,12 @@ export default async function AdminPage() {
 
                     <p className="mt-1 text-sm text-gray-500">
                       Submitted{" "}
-                      {new Date(request.created_at).toLocaleString(
-                        "en-IN",
-                        {
-                          dateStyle: "medium",
-                          timeStyle: "short",
-                        }
-                      )}
+                      {new Date(
+                        request.created_at,
+                      ).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
                     </p>
                   </div>
 
@@ -179,35 +187,45 @@ export default async function AdminPage() {
 
                 <dl className="mt-5 grid gap-4 text-sm sm:grid-cols-2">
                   <div>
-                    <dt className="text-gray-500">Contact person</dt>
+                    <dt className="text-gray-500">
+                      Contact person
+                    </dt>
                     <dd className="mt-1 font-medium">
                       {request.contact_name || "Not provided"}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Business phone</dt>
+                    <dt className="text-gray-500">
+                      Business phone
+                    </dt>
                     <dd className="mt-1 font-medium">
                       {request.phone}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Requester user ID</dt>
+                    <dt className="text-gray-500">
+                      Requester user ID
+                    </dt>
                     <dd className="mt-1 break-all font-mono text-xs">
                       {request.requester_user_id}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Related order ID</dt>
+                    <dt className="text-gray-500">
+                      Related order ID
+                    </dt>
                     <dd className="mt-1 break-all font-mono text-xs">
                       {request.related_order_id || "Not provided"}
                     </dd>
                   </div>
 
                   <div>
-                    <dt className="text-gray-500">Request ID</dt>
+                    <dt className="text-gray-500">
+                      Request ID
+                    </dt>
                     <dd className="mt-1 break-all font-mono text-xs">
                       {request.id}
                     </dd>
@@ -215,7 +233,9 @@ export default async function AdminPage() {
                 </dl>
 
                 <div className="mt-6 border-t pt-5">
-                  <AdminRequestReview requestId={request.id} />
+                  <AdminRequestReview
+                    requestId={request.id}
+                  />
                 </div>
               </article>
             ))}

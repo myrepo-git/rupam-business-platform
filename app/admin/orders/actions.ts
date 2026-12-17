@@ -265,3 +265,162 @@ export async function createOrder(
     totalAmount: Number(result.total_amount ?? 0),
   };
 }
+
+
+export type OrderFulfilmentStatus =
+  | "not_started"
+  | "in_progress"
+  | "partially_fulfilled"
+  | "fulfilled"
+  | "cancelled";
+
+export type SetOrderFulfilmentInput = {
+  operationKey: string;
+  orderId: string;
+  newStatus: OrderFulfilmentStatus;
+  reason: string;
+};
+
+export type SetOrderFulfilmentResult = {
+  success: boolean;
+  message: string;
+};
+
+export async function setOrderFulfilment(
+  input: SetOrderFulfilmentInput
+): Promise<SetOrderFulfilmentResult> {
+  if (!input || typeof input !== "object") {
+    return {
+      success: false,
+      message: "Invalid fulfilment request.",
+    };
+  }
+
+  if (
+    typeof input.operationKey !== "string" ||
+    typeof input.orderId !== "string" ||
+    !UUID_PATTERN.test(input.operationKey) ||
+    !UUID_PATTERN.test(input.orderId)
+  ) {
+    return {
+      success: false,
+      message: "Invalid operation or order identifier.",
+    };
+  }
+
+  const allowedStatuses: OrderFulfilmentStatus[] = [
+    "not_started",
+    "in_progress",
+    "partially_fulfilled",
+    "fulfilled",
+    "cancelled",
+  ];
+
+  if (!allowedStatuses.includes(input.newStatus)) {
+    return {
+      success: false,
+      message: "Unsupported fulfilment status.",
+    };
+  }
+
+  if (typeof input.reason !== "string") {
+    return {
+      success: false,
+      message: "Enter a valid reason.",
+    };
+  }
+
+  const reason = input.reason.trim();
+
+  if (reason.length > 1000) {
+    return {
+      success: false,
+      message: "The reason must be 1,000 characters or fewer.",
+    };
+  }
+
+  if (
+    (input.newStatus === "partially_fulfilled" ||
+      input.newStatus === "cancelled") &&
+    !reason
+  ) {
+    return {
+      success: false,
+      message:
+        input.newStatus === "cancelled"
+          ? "A cancellation reason is required."
+          : "Explain what has been completed and what remains before marking the order partially fulfilled.",
+    };
+  }
+
+  const supabase = await createClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return {
+      success: false,
+      message: "Your session has expired. Please sign in again.",
+    };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, account_status")
+    .eq("id", user.id)
+    .single();
+
+  if (
+    profileError ||
+    !profile ||
+    profile.role !== "admin" ||
+    profile.account_status !== "active"
+  ) {
+    return {
+      success: false,
+      message: "You are not authorized to update order fulfilment.",
+    };
+  }
+
+  const { data, error } = await supabase.rpc("admin_set_order_fulfilment", {
+    p_operation_key: input.operationKey,
+    p_order_id: input.orderId,
+    p_new_status: input.newStatus,
+    p_reason: reason || null,
+  });
+
+  if (error) {
+    return {
+      success: false,
+      message: error.message,
+    };
+  }
+
+  const result = data as {
+    order_id?: string;
+    fulfilment_status?: string;
+  } | null;
+
+  if (
+    !result ||
+    result.order_id !== input.orderId ||
+    result.fulfilment_status !== input.newStatus
+  ) {
+    return {
+      success: false,
+      message:
+        "The database returned an unexpected result. Refresh the order list and verify its current status before trying again.",
+    };
+  }
+
+  revalidatePath("/admin/orders");
+  revalidatePath("/admin");
+
+  return {
+    success: true,
+    message: `Order fulfilment updated to ${input.newStatus.replaceAll("_", " ")}.`,
+  };
+}

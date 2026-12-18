@@ -1,7 +1,7 @@
-
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/utils/supabase/server";
 import QrBatchTransitionForm from "./batch-transition-form";
+import IndividualPrintForm from "./individual-print-form";
 
 type Batch = {
   id: string;
@@ -10,12 +10,18 @@ type Batch = {
   hold_level: string;
   planned_count: number;
   created_at: string;
+  is_test: boolean;
 };
 
 type QrState = {
+  id: string;
   batch_id: string;
+  public_id: string;
+  support_reference: string;
   inventory_status: string;
   assignment_status: string;
+  asset_path: string | null;
+  asset_sha256: string | null;
 };
 
 type BatchCounts = {
@@ -44,16 +50,9 @@ function actionOptions(
     ];
   }
 
-  if (
-    batch.status === "closed" ||
-    batch.status === "quarantined"
-  ) {
+  if (batch.status === "closed" || batch.status === "quarantined") {
     return [];
   }
-
-  const isTestBatch = batch.batch_code
-    .toUpperCase()
-    .startsWith("RBP-TEST-");
 
   const holdOptions: BatchActionOption[] = [
     {
@@ -66,9 +65,7 @@ function actionOptions(
     },
   ];
 
-  // Test batches can be held or released, but cannot enter
-  // production quality-check or printing transitions.
-  if (isTestBatch) {
+  if (batch.is_test) {
     return holdOptions;
   }
 
@@ -85,15 +82,17 @@ function actionOptions(
       label: "Approve for printing",
     });
   } else if (batch.status === "print_approved") {
-    if (counts.voided === batch.planned_count) {
-      options.push({
-        value: "close",
-        label: "Close fully voided batch",
-      });
-    } else {
+    if (counts.printReady > 0) {
       options.push({
         value: "mark_printed",
-        label: "Confirm physical printing completed",
+        label: "Mark all remaining print-ready QR identities printed",
+      });
+    } else if (
+      counts.printed + counts.voided === batch.planned_count
+    ) {
+      options.push({
+        value: "close",
+        label: "Close reconciled batch",
       });
     }
   } else if (batch.status === "printed") {
@@ -124,7 +123,7 @@ export default async function QrBatchManagementSection() {
   const { data: batchData, error: batchError } = await supabase
     .from("qr_batches")
     .select(
-      "id, batch_code, status, hold_level, planned_count, created_at",
+      "id, batch_code, status, hold_level, planned_count, created_at, is_test",
     )
     .order("created_at", { ascending: false })
     .limit(30);
@@ -135,7 +134,6 @@ export default async function QrBatchManagementSection() {
         <h2 className="text-xl font-semibold">
           QR batch lifecycle
         </h2>
-
         <p className="mt-2 text-sm text-red-700">
           Unable to load batches: {batchError.message}
         </p>
@@ -154,18 +152,17 @@ export default async function QrBatchManagementSection() {
         const { data, error } = await supabase
           .from("qr_codes")
           .select(
-            "batch_id, inventory_status, assignment_status",
+            "id, batch_id, public_id, support_reference, inventory_status, assignment_status, asset_path, asset_sha256",
           )
           .eq("batch_id", batch.id)
+          .order("created_at", { ascending: true })
           .limit(500);
 
         return { data, error };
       }),
     );
 
-    const failed = inventoryResults.find(
-      (result) => result.error,
-    );
+    const failed = inventoryResults.find((result) => result.error);
 
     if (failed?.error) {
       qrError = failed.error.message;
@@ -218,9 +215,9 @@ export default async function QrBatchManagementSection() {
         </h2>
 
         <p className="mt-1 text-sm text-gray-600">
-          Manage quality checks, print approval, physical print
-          confirmation, closure and inventory/security holds using
-          the existing database controls.
+          Manage quality checks, print approval, individual physical
+          print confirmation, batch completion, closure and inventory
+          or security holds.
         </p>
       </div>
 
@@ -240,10 +237,24 @@ export default async function QrBatchManagementSection() {
             const batchCounts =
               counts.get(batch.id) ?? emptyCounts();
 
-            const options = actionOptions(
-              batch,
-              batchCounts,
+            const options = actionOptions(batch, batchCounts);
+
+            const batchQrs = qrStates.filter(
+              (qr) => qr.batch_id === batch.id,
             );
+
+            const individuallyPrintable =
+              !batch.is_test &&
+              batch.status === "print_approved" &&
+              batch.hold_level === "none"
+                ? batchQrs.filter(
+                    (qr) =>
+                      qr.inventory_status === "print_ready" &&
+                      qr.assignment_status === "unassigned" &&
+                      Boolean(qr.asset_path) &&
+                      Boolean(qr.asset_sha256),
+                  )
+                : [];
 
             return (
               <article
@@ -258,10 +269,14 @@ export default async function QrBatchManagementSection() {
 
                     <p className="mt-1 text-xs text-gray-500">
                       Created{" "}
-                      {new Date(
-                        batch.created_at,
-                      ).toLocaleString("en-IN")}
+                      {new Date(batch.created_at).toLocaleString("en-IN")}
                     </p>
+
+                    {batch.is_test && (
+                      <p className="mt-1 text-xs font-medium text-amber-800">
+                        Test inventory — excluded from commercial stock.
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap gap-2 text-xs">
@@ -327,14 +342,39 @@ export default async function QrBatchManagementSection() {
                   </div>
                 </div>
 
-                {batch.batch_code
-                  .toUpperCase()
-                  .startsWith("RBP-TEST-") && (
-                  <p className="mt-3 text-xs text-amber-800">
-                    Test batch — production quality-check and
-                    printing transitions are disabled.
-                  </p>
+                {individuallyPrintable.length > 0 && (
+                  <div className="mt-5 border-t pt-4">
+                    <h4 className="font-medium">
+                      Individual physical printing
+                    </h4>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      Confirm each exact physical stand only after it
+                      has actually been printed and checked.
+                    </p>
+
+                    <div className="mt-3 max-h-96 space-y-2 overflow-y-auto">
+                      {individuallyPrintable.map((qr) => (
+                        <IndividualPrintForm
+                          key={qr.id}
+                          qrId={qr.id}
+                          supportReference={qr.support_reference}
+                          operationKey={randomUUID()}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 )}
+
+                {!batch.is_test &&
+                  batch.status === "print_approved" &&
+                  batchCounts.printReady > 0 && (
+                    <p className="mt-3 text-xs text-gray-600">
+                      You can confirm individual QR stands above, or
+                      use the batch action below after all remaining
+                      print-ready stands have physically been printed.
+                    </p>
+                  )}
 
                 {!qrError && (
                   <QrBatchTransitionForm

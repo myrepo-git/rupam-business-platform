@@ -1,35 +1,27 @@
-
 "use client";
 
 import { useActionState } from "react";
 import {
-  activateBasicQr,
-  assignBasicQr,
+  sellBasicQr,
+  setBasicQrStatus,
   type BasicQrOperationState,
 } from "./basic-qr-actions";
-
-export type BasicQrOrderItemOption = {
-  orderId: string;
-  orderItemId: string;
-  orderNumber: string;
-  customerName: string;
-  quantity: number;
-  allocatedCount: number;
-  remainingCount: number;
-};
 
 export type BasicQrInventoryOption = {
   qrId: string;
   publicId: string;
+  supportReference: string;
   batchCode: string;
 };
 
-export type AssignedBasicQrOption = {
+export type ManagedBasicQrOption = {
   qrId: string;
   publicId: string;
+  supportReference: string;
   batchCode: string;
-  orderNumber: string;
-  customerName: string;
+  businessName: string;
+  businessPhone: string | null;
+  assignmentStatus: "active" | "paused";
 };
 
 const baseInputClass =
@@ -59,12 +51,10 @@ function OperationFeedback({
   );
 }
 
-export function BasicQrAssignmentForm({
-  orderItems,
+export function BasicQrSaleForm({
   availableQrs,
   initialOperationKey,
 }: {
-  orderItems: BasicQrOrderItemOption[];
   availableQrs: BasicQrInventoryOption[];
   initialOperationKey: string;
 }) {
@@ -75,12 +65,9 @@ export function BasicQrAssignmentForm({
   };
 
   const [state, formAction, pending] = useActionState(
-    assignBasicQr,
+    sellBasicQr,
     initialState,
   );
-
-  const canAssign =
-    orderItems.length > 0 && availableQrs.length > 0;
 
   return (
     <form action={formAction} className="mt-5 space-y-4">
@@ -91,59 +78,22 @@ export function BasicQrAssignmentForm({
       />
 
       <div>
-        <h3 className="font-medium">
-          Assign a printed Basic QR
-        </h3>
-
+        <h3 className="font-medium">Sell and activate Basic QR</h3>
         <p className="mt-1 text-sm text-gray-600">
-          Select a purchased Basic QR order item and an eligible
-          printed, unassigned QR from a batch without holds.
+          Select the exact physical stand, enter its business details,
+          and verify its Google Review destination. Assignment and
+          activation happen together.
         </p>
       </div>
 
-      {!canAssign && (
+      {availableQrs.length === 0 ? (
         <div className="rounded-lg border p-3 text-sm text-gray-600">
-          {orderItems.length === 0
-            ? "No Basic QR order items currently have unallocated purchased quantity."
-            : "No eligible printed and unassigned QR inventory is currently available."}
+          No eligible printed commercial QR inventory is currently available.
         </div>
-      )}
-
-      {canAssign && (
+      ) : (
         <>
           <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">
-              Purchased Basic QR order item
-            </span>
-
-            <select
-              name="orderItemId"
-              required
-              disabled={pending}
-              defaultValue=""
-              className={baseInputClass}
-            >
-              <option value="" disabled>
-                Select an order item
-              </option>
-
-              {orderItems.map((item) => (
-                <option
-                  key={item.orderItemId}
-                  value={item.orderItemId}
-                >
-                  {item.orderNumber} · {item.customerName} ·{" "}
-                  {item.remainingCount} of {item.quantity} remaining
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">
-              Printed QR inventory
-            </span>
-
+            <span className="font-medium">Physical QR stand</span>
             <select
               name="qrId"
               required
@@ -152,15 +102,65 @@ export function BasicQrAssignmentForm({
               className={baseInputClass}
             >
               <option value="" disabled>
-                Select a printed QR
+                Select a printed QR stand
               </option>
-
               {availableQrs.map((qr) => (
                 <option key={qr.qrId} value={qr.qrId}>
-                  {qr.publicId} · {qr.batchCode}
+                  {qr.supportReference} · {qr.publicId} · {qr.batchCode}
                 </option>
               ))}
             </select>
+          </label>
+
+          <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">Business name</span>
+            <input
+              name="businessName"
+              required
+              maxLength={160}
+              disabled={pending}
+              placeholder="Business name"
+              className={baseInputClass}
+            />
+          </label>
+
+          <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">Business phone (optional)</span>
+            <input
+              name="businessPhone"
+              type="tel"
+              maxLength={40}
+              disabled={pending}
+              placeholder="Business contact number"
+              className={baseInputClass}
+            />
+          </label>
+
+          <label className="grid gap-1.5 text-sm">
+            <span className="font-medium">Google Review destination URL</span>
+            <input
+              type="url"
+              name="googleReviewUrl"
+              required
+              maxLength={2048}
+              disabled={pending}
+              placeholder="https://g.page/r/..."
+              className={baseInputClass}
+            />
+          </label>
+
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="manuallyOpenedAndVerified"
+              required
+              disabled={pending}
+              className="mt-1"
+            />
+            <span>
+              I manually opened this exact URL and verified that it
+              leads to the correct business's Google Review destination.
+            </span>
           </label>
 
           <button
@@ -168,7 +168,7 @@ export function BasicQrAssignmentForm({
             disabled={pending}
             className="rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {pending ? "Assigning QR..." : "Assign Basic QR"}
+            {pending ? "Processing sale..." : "Sell and activate Basic QR"}
           </button>
         </>
       )}
@@ -178,11 +178,11 @@ export function BasicQrAssignmentForm({
   );
 }
 
-export function BasicQrActivationForm({
+export function BasicQrStatusForm({
   qr,
   initialOperationKey,
 }: {
-  qr: AssignedBasicQrOption;
+  qr: ManagedBasicQrOption;
   initialOperationKey: string;
 }) {
   const initialState: BasicQrOperationState = {
@@ -192,78 +192,64 @@ export function BasicQrActivationForm({
   };
 
   const [state, formAction, pending] = useActionState(
-    activateBasicQr,
+    setBasicQrStatus,
     initialState,
   );
 
   return (
-    <form
-      action={formAction}
-      className="mt-4 space-y-3 border-t pt-4"
-    >
+    <form action={formAction} className="mt-4 space-y-3 border-t pt-4">
       <input
         type="hidden"
         name="operationKey"
         value={state.nextOperationKey}
       />
-
-      <input
-        type="hidden"
-        name="qrId"
-        value={qr.qrId}
-      />
-
-      <div className="grid gap-1 text-sm sm:grid-cols-2">
-        <p>
-          <span className="text-gray-500">Order:</span>{" "}
-          <span className="font-medium">{qr.orderNumber}</span>
-        </p>
-
-        <p>
-          <span className="text-gray-500">Customer:</span>{" "}
-          <span className="font-medium">{qr.customerName}</span>
-        </p>
-      </div>
+      <input type="hidden" name="qrId" value={qr.qrId} />
 
       <label className="grid gap-1.5 text-sm">
-        <span className="font-medium">
-          Google Review destination URL
-        </span>
-
+        <span className="font-medium">Reason for status change</span>
         <input
-          type="url"
-          name="googleReviewUrl"
+          name="reason"
           required
-          maxLength={2048}
+          maxLength={500}
           disabled={pending}
-          placeholder="https://g.page/r/..."
+          placeholder="Enter the reason"
           className={baseInputClass}
         />
       </label>
 
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="manuallyOpenedAndVerified"
-          required
+      <div className="flex flex-wrap gap-2">
+        {qr.assignmentStatus === "active" ? (
+          <button
+            type="submit"
+            name="newStatus"
+            value="paused"
+            disabled={pending}
+            className="rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            Pause QR
+          </button>
+        ) : (
+          <button
+            type="submit"
+            name="newStatus"
+            value="active"
+            disabled={pending}
+            className="rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-50"
+          >
+            Resume QR
+          </button>
+        )}
+
+        <button
+          type="submit"
+          name="newStatus"
+          value="retired"
           disabled={pending}
-          className="mt-1"
-        />
-
-        <span>
-          I manually opened this exact Google Review URL and
-          verified that it leads to the correct business review
-          destination.
-        </span>
-      </label>
-
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {pending ? "Activating QR..." : "Activate Basic QR"}
-      </button>
+          className="rounded-lg border border-red-300 px-3 py-2 text-sm font-medium text-red-700 disabled:opacity-50"
+        >
+          Retire QR
+        </button>
+      </div>
 
       <OperationFeedback state={state} />
     </form>

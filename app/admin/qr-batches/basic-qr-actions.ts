@@ -1,4 +1,3 @@
-
 "use server";
 
 import { randomUUID } from "node:crypto";
@@ -47,131 +46,43 @@ async function requireActiveAdmin() {
   return supabase;
 }
 
-export async function assignBasicQr(
+export async function sellBasicQr(
   _previousState: BasicQrOperationState,
   formData: FormData,
 ): Promise<BasicQrOperationState> {
-  const operationKey = String(
-    formData.get("operationKey") ?? "",
-  ).trim();
-
-  const qrId = String(
-    formData.get("qrId") ?? "",
-  ).trim();
-
-  const orderId = String(
-    formData.get("orderId") ?? "",
-  ).trim();
-
-  const orderItemId = String(
-    formData.get("orderItemId") ?? "",
-  ).trim();
-
-  const nextOperationKey = randomUUID();
-
-  if (
-    !isUuid(operationKey) ||
-    !isUuid(qrId) ||
-    !isUuid(orderId) ||
-    !isUuid(orderItemId)
-  ) {
-    return {
-      status: "error",
-      message:
-        "Invalid operation or record identifier. Refresh the admin page and try again.",
-      nextOperationKey,
-    };
-  }
-
-  try {
-    const supabase = await requireActiveAdmin();
-
-    const { data, error } = await supabase.rpc(
-      "admin_assign_basic_qr",
-      {
-        p_operation_key: operationKey,
-        p_qr_id: qrId,
-        p_order_id: orderId,
-        p_order_item_id: orderItemId,
-      },
-    );
-
-    if (error) {
-      return {
-        status: "error",
-        message: `Basic QR assignment failed: ${error.message}`,
-        nextOperationKey,
-      };
-    }
-
-    const result = data as {
-      qr_id?: string;
-      assignment_status?: string;
-      product_mode?: string;
-    } | null;
-
-    if (
-      !result?.qr_id ||
-      result.assignment_status !== "assigned" ||
-      result.product_mode !== "basic"
-    ) {
-      return {
-        status: "error",
-        message:
-          "The database returned an unexpected result. Check the QR record in Supabase before retrying.",
-        nextOperationKey: operationKey,
-      };
-    }
-
-    revalidatePath("/admin");
-
-    return {
-      status: "success",
-      message:
-        "Basic QR successfully assigned to the selected order item.",
-      nextOperationKey,
-    };
-  } catch (error) {
-    return {
-      status: "error",
-      message:
-        error instanceof Error
-          ? error.message
-          : "The assignment outcome could not be confirmed. Retry using the same operation.",
-      nextOperationKey: operationKey,
-    };
-  }
-}
-
-export async function activateBasicQr(
-  _previousState: BasicQrOperationState,
-  formData: FormData,
-): Promise<BasicQrOperationState> {
-  const operationKey = String(
-    formData.get("operationKey") ?? "",
-  ).trim();
-
-  const qrId = String(
-    formData.get("qrId") ?? "",
-  ).trim();
-
+  const operationKey = String(formData.get("operationKey") ?? "").trim();
+  const qrId = String(formData.get("qrId") ?? "").trim();
+  const businessName = String(formData.get("businessName") ?? "").trim();
+  const businessPhone =
+    String(formData.get("businessPhone") ?? "").trim();
   const googleReviewUrl = String(
     formData.get("googleReviewUrl") ?? "",
   ).trim();
-
   const manuallyVerified =
     formData.get("manuallyOpenedAndVerified") === "on";
 
   const nextOperationKey = randomUUID();
 
-  if (
-    !isUuid(operationKey) ||
-    !isUuid(qrId)
-  ) {
+  if (!isUuid(operationKey) || !isUuid(qrId)) {
     return {
       status: "error",
-      message:
-        "Invalid operation or QR identifier. Refresh the admin page and try again.",
+      message: "Invalid operation or QR identifier. Refresh and try again.",
+      nextOperationKey,
+    };
+  }
+
+  if (!businessName || businessName.length > 160) {
+    return {
+      status: "error",
+      message: "Business name is required and must be 160 characters or fewer.",
+      nextOperationKey,
+    };
+  }
+
+  if (businessPhone.length > 40) {
+    return {
+      status: "error",
+      message: "Phone number must be 40 characters or fewer.",
       nextOperationKey,
     };
   }
@@ -196,39 +107,40 @@ export async function activateBasicQr(
   try {
     const supabase = await requireActiveAdmin();
 
-    const { data, error } = await supabase.rpc(
-      "admin_activate_basic_qr",
-      {
-        p_operation_key: operationKey,
-        p_qr_id: qrId,
-        p_google_review_url: googleReviewUrl,
-        p_manually_opened_and_verified: true,
-      },
-    );
+    const { data, error } = await supabase.rpc("admin_sell_basic_qr", {
+      p_operation_key: operationKey,
+      p_qr_id: qrId,
+      p_business_name: businessName,
+      p_business_phone: businessPhone || null,
+      p_google_review_url: googleReviewUrl,
+      p_manually_opened_and_verified: true,
+    });
 
     if (error) {
       return {
         status: "error",
-        message: `Basic QR activation failed: ${error.message}`,
+        message: `Basic QR sale failed: ${error.message}`,
         nextOperationKey,
       };
     }
 
     const result = data as {
       qr_id?: string;
-      assignment_status?: string;
+      support_reference?: string;
+      business_name?: string;
       product_mode?: string;
+      assignment_status?: string;
     } | null;
 
     if (
-      !result?.qr_id ||
-      result.assignment_status !== "active" ||
-      result.product_mode !== "basic"
+      result?.qr_id !== qrId ||
+      result.product_mode !== "basic" ||
+      result.assignment_status !== "active"
     ) {
       return {
         status: "error",
         message:
-          "The database returned an unexpected result. Check the QR record in Supabase before retrying.",
+          "The database returned an unexpected result. Check the QR record before retrying.",
         nextOperationKey: operationKey,
       };
     }
@@ -237,9 +149,10 @@ export async function activateBasicQr(
 
     return {
       status: "success",
-      message:
-        "Basic QR activated successfully. Its destination is now available through the public QR resolver.",
-      nextOperationKey,
+      message: `Basic QR sold and activated successfully. Support reference: ${
+        result.support_reference ?? "not returned"
+      }.`,
+      nextOperationKey: randomUUID(),
     };
   } catch (error) {
     return {
@@ -247,7 +160,101 @@ export async function activateBasicQr(
       message:
         error instanceof Error
           ? error.message
-          : "The activation outcome could not be confirmed. Retry using the same operation.",
+          : "The operation outcome could not be confirmed. Retry using the same operation key.",
+      nextOperationKey: operationKey,
+    };
+  }
+}
+
+export async function setBasicQrStatus(
+  _previousState: BasicQrOperationState,
+  formData: FormData,
+): Promise<BasicQrOperationState> {
+  const operationKey = String(formData.get("operationKey") ?? "").trim();
+  const qrId = String(formData.get("qrId") ?? "").trim();
+  const newStatus = String(formData.get("newStatus") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+
+  const nextOperationKey = randomUUID();
+
+  if (!isUuid(operationKey) || !isUuid(qrId)) {
+    return {
+      status: "error",
+      message: "Invalid operation or QR identifier. Refresh and try again.",
+      nextOperationKey,
+    };
+  }
+
+  if (!["active", "paused", "retired"].includes(newStatus)) {
+    return {
+      status: "error",
+      message: "Unsupported Basic QR status.",
+      nextOperationKey,
+    };
+  }
+
+  if (!reason || reason.length > 500) {
+    return {
+      status: "error",
+      message: "A reason of 500 characters or fewer is required.",
+      nextOperationKey,
+    };
+  }
+
+  try {
+    const supabase = await requireActiveAdmin();
+
+    const { data, error } = await supabase.rpc(
+      "admin_set_basic_qr_status",
+      {
+        p_operation_key: operationKey,
+        p_qr_id: qrId,
+        p_new_status: newStatus,
+        p_reason: reason,
+      },
+    );
+
+    if (error) {
+      return {
+        status: "error",
+        message: `Basic QR status update failed: ${error.message}`,
+        nextOperationKey,
+      };
+    }
+
+    const result = data as {
+      qr_id?: string;
+      product_mode?: string;
+      assignment_status?: string;
+    } | null;
+
+    if (
+      result?.qr_id !== qrId ||
+      result.product_mode !== "basic" ||
+      result.assignment_status !== newStatus
+    ) {
+      return {
+        status: "error",
+        message:
+          "The database returned an unexpected result. Check the QR record before retrying.",
+        nextOperationKey: operationKey,
+      };
+    }
+
+    revalidatePath("/admin");
+
+    return {
+      status: "success",
+      message: `Basic QR status updated to ${newStatus}.`,
+      nextOperationKey: randomUUID(),
+    };
+  } catch (error) {
+    return {
+      status: "error",
+      message:
+        error instanceof Error
+          ? error.message
+          : "The operation outcome could not be confirmed. Retry using the same operation key.",
       nextOperationKey: operationKey,
     };
   }

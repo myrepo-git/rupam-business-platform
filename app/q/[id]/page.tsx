@@ -126,12 +126,12 @@ function safeWhatsAppUrl(value: unknown): string | null {
 
 function socialEntries(
   value: unknown,
-): Array<{ label: string; href: string }> {
+): Array<{ key: string; label: string; href: string }> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return [];
   }
 
-  const labels: Record<string, string> = {
+  const knownLabels: Record<string, string> = {
     instagram: "Instagram",
     facebook: "Facebook",
     youtube: "YouTube",
@@ -140,14 +140,41 @@ function socialEntries(
     twitter: "X",
   };
 
-  return Object.entries(value as Record<string, unknown>)
-    .filter(([key]) => Object.hasOwn(labels, key.toLowerCase()))
-    .map(([key, rawValue]) => ({
-      label: labels[key.toLowerCase()],
-      href: safeHttpsUrl(rawValue) ?? "",
-    }))
-    .filter((item) => item.href)
-    .slice(0, 6);
+  const seenKeys = new Set<string>();
+  const seenUrls = new Set<string>();
+  const entries: Array<{ key: string; label: string; href: string }> = [];
+
+  for (const [rawKey, rawValue] of Object.entries(
+    value as Record<string, unknown>,
+  )) {
+    const key = rawKey.trim();
+    const normalizedKey = key.toLowerCase();
+    const href = safeHttpsUrl(rawValue);
+
+    if (!key || !href || key.length > 50) continue;
+
+    // Treat X and Twitter as aliases; also skip repeated destinations.
+    const aliasKey = normalizedKey === "twitter" ? "x" : normalizedKey;
+
+    if (seenKeys.has(aliasKey) || seenUrls.has(href)) continue;
+
+    seenKeys.add(aliasKey);
+    seenUrls.add(href);
+
+    const label =
+      knownLabels[normalizedKey] ??
+      key
+        .replace(/[-_]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/\b\w/g, (character) => character.toUpperCase());
+
+    entries.push({ key, label, href });
+
+    if (entries.length >= 20) break;
+  }
+
+  return entries;
 }
 
 function StatusPage({
@@ -225,10 +252,14 @@ function BusinessPage({ business }: { business: PublicBusiness }) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span>
+              <span className="qr-review-copy">
+                <small className="qr-review-kicker">
+                  YOUR FEEDBACK MATTERS
+                </small>
                 <strong>Share your experience</strong>
                 <small>Write a Google review</small>
               </span>
+
               <span className="qr-action-arrow" aria-hidden="true">
                 ↗
               </span>
@@ -310,12 +341,12 @@ function BusinessPage({ business }: { business: PublicBusiness }) {
 
         {socials.length > 0 && (
           <section className="qr-social-section">
-            <p className="qr-eyebrow">FOLLOW ALONG</p>
+            <p className="qr-eyebrow">MORE WAYS TO CONNECT</p>
 
             <div className="qr-social-links">
               {socials.map((social) => (
                 <a
-                  key={social.label}
+                  key={social.key}
                   href={social.href}
                   target="_blank"
                   rel="noopener noreferrer"

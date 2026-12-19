@@ -1,4 +1,3 @@
-
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -25,6 +24,7 @@ type BusinessProfile = {
   whatsapp_number: string | null;
   address: string | null;
   maps_url: string | null;
+  google_review_url: string | null;
   website_url: string | null;
   social_links: Record<string, unknown> | null;
   business_status: string;
@@ -80,7 +80,7 @@ export default async function DashboardPage() {
     supabase
       .from("business_profiles")
       .select(
-        "id, business_name, description, logo_path, phone, whatsapp_number, address, maps_url, website_url, social_links, business_status"
+        "id, business_name, description, logo_path, phone, whatsapp_number, address, maps_url, google_review_url, website_url, social_links, business_status"
       )
       .eq("owner_user_id", user.id)
       .maybeSingle(),
@@ -125,9 +125,7 @@ export default async function DashboardPage() {
 
         {businessProfile ? (
           <div className="mt-4">
-            <p className="font-medium">
-              {businessProfile.business_name}
-            </p>
+            <p className="font-medium">{businessProfile.business_name}</p>
             <p className="mt-1 text-sm text-gray-600">
               Business profile status: {businessProfile.business_status}
             </p>
@@ -140,25 +138,21 @@ export default async function DashboardPage() {
         ) : (
           <>
             <p className="mt-3 text-sm text-gray-600">
-              Submit your business details to request Pro access. Approval
-              is reviewed manually.
+              Submit your business details to request Pro access. Approval is
+              reviewed manually.
             </p>
             <ProRequestForm />
           </>
         )}
       </section>
 
-      {businessProfile && (
-        <BusinessProfileForm business={businessProfile} />
-      )}
+      {businessProfile && <BusinessProfileForm business={businessProfile} />}
 
       <section className="mt-8">
         <h2 className="text-xl font-semibold">Request history</h2>
 
         {requestList.length === 0 ? (
-          <p className="mt-3 text-sm text-gray-600">
-            No requests submitted yet.
-          </p>
+          <p className="mt-3 text-sm text-gray-600">No requests submitted yet.</p>
         ) : (
           <div className="mt-4 space-y-3">
             {requestList.map((request) => (

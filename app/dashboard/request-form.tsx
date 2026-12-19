@@ -1,3 +1,4 @@
+
 "use client";
 
 import { FormEvent, useState } from "react";
@@ -7,7 +8,6 @@ export default function ProRequestForm() {
   const [businessName, setBusinessName] = useState("");
   const [contactName, setContactName] = useState("");
   const [phone, setPhone] = useState("");
-  const [orderId, setOrderId] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -26,7 +26,7 @@ export default function ProRequestForm() {
           p_business_name: businessName.trim(),
           p_contact_name: contactName.trim() || null,
           p_phone: phone.trim(),
-          p_related_order_id: orderId.trim() || null,
+          p_related_order_id: null,
         }
       );
 
@@ -39,7 +39,9 @@ export default function ProRequestForm() {
       window.location.reload();
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Unable to submit your request."
+        error instanceof Error
+          ? error.message
+          : "Unable to submit your request."
       );
     } finally {
       setLoading(false);
@@ -72,18 +74,6 @@ export default function ProRequestForm() {
         className="w-full rounded-lg border p-3"
       />
 
-      <input
-        value={orderId}
-        onChange={(e) => setOrderId(e.target.value)}
-        placeholder="Smart QR Pro order ID (optional)"
-        className="w-full rounded-lg border p-3"
-      />
-
-      <p className="text-xs text-gray-500">
-        If you have an eligible Smart QR Pro order, provide its order ID.
-        Otherwise, your request may require manual identity verification.
-      </p>
-
       <button
         type="submit"
         disabled={loading}
@@ -92,7 +82,11 @@ export default function ProRequestForm() {
         {loading ? "Submitting..." : "Submit Pro access request"}
       </button>
 
-      {message && <p role="alert" className="text-sm text-red-600">{message}</p>}
+      {message && (
+        <p role="alert" className="text-sm text-red-600">
+          {message}
+        </p>
+      )}
     </form>
   );
 }

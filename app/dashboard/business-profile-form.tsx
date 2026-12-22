@@ -1,6 +1,7 @@
+
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 
 type SocialLink = {
@@ -27,6 +28,15 @@ type BusinessProfile = {
 
 type Props = {
   business: BusinessProfile;
+};
+
+const MAX_LOGO_SIZE = 2 * 1024 * 1024;
+
+const LOGO_TYPES: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/avif": "avif",
 };
 
 const KNOWN_LABELS: Record<string, string> = {
@@ -116,8 +126,45 @@ export default function BusinessProfileForm({ business }: Props) {
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>(() =>
     initialSocialLinks(business.social_links)
   );
+
+  const [logoPath, setLogoPath] = useState(business.logo_path);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [removeLogo, setRemoveLogo] = useState(false);
+  const [selectedPreviewUrl, setSelectedPreviewUrl] = useState<string | null>(
+    null
+  );
+
+  const previewUrlRef = useRef<string | null>(null);
+
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const currentLogoUrl = useMemo(() => {
+    if (!logoPath) return null;
+
+    return createClient()
+      .storage.from("public-assets")
+      .getPublicUrl(logoPath).data.publicUrl;
+  }, [logoPath]);
+
+  // Revoke the current preview URL when the component unmounts.
+  useEffect(() => {
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  function clearPreviewUrl() {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+
+    setSelectedPreviewUrl(null);
+  }
 
   function updateSocialLink(
     id: string,
@@ -146,11 +193,58 @@ export default function BusinessProfileForm({ business }: Props) {
         url: "",
       },
     ]);
+
     setMessage("");
   }
 
   function removeSocialLink(id: string) {
     setSocialLinks((current) => current.filter((link) => link.id !== id));
+  }
+
+  function handleLogoSelection(file: File | undefined) {
+    setMessage("");
+
+    if (!file) return;
+
+    if (!Object.hasOwn(LOGO_TYPES, file.type)) {
+      setMessage("Choose a JPEG, PNG, WebP or AVIF image.");
+      return;
+    }
+
+    if (file.size > MAX_LOGO_SIZE) {
+      setMessage("Your logo must be 2 MB or smaller.");
+      return;
+    }
+
+    if (file.size === 0) {
+      setMessage("The selected logo file is empty.");
+      return;
+    }
+
+    // Release the previous preview before creating another one.
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+    }
+
+    const objectUrl = URL.createObjectURL(file);
+    previewUrlRef.current = objectUrl;
+
+    setSelectedPreviewUrl(objectUrl);
+    setLogoFile(file);
+    setRemoveLogo(false);
+  }
+
+  function clearSelectedLogo() {
+    clearPreviewUrl();
+    setLogoFile(null);
+    setMessage("");
+  }
+
+  function requestLogoRemoval() {
+    clearPreviewUrl();
+    setLogoFile(null);
+    setRemoveLogo(true);
+    setMessage("Logo removal selected. Save the profile to confirm.");
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -181,7 +275,6 @@ export default function BusinessProfileForm({ business }: Props) {
       const label = link.label.trim();
       const url = link.url.trim();
 
-      // Ignore completely empty rows.
       if (!label && !url) continue;
 
       if (!label || !url) {
@@ -199,13 +292,12 @@ export default function BusinessProfileForm({ business }: Props) {
         return;
       }
 
-      // Keep existing keys stable. New links receive a key from their label.
       const originalLabel = link.key ? labelFromKey(link.key) : "";
 
-const key =
-  link.key && label === originalLabel
-    ? link.key
-    : keyFromLabel(label);
+      const key =
+        link.key && label === originalLabel
+          ? link.key
+          : keyFromLabel(label);
 
       if (!key) {
         setMessage(`The name "${label}" cannot be used as a link label.`);
@@ -224,8 +316,37 @@ const key =
 
     setLoading(true);
 
+    const supabase = createClient();
+    let uploadedLogoPath: string | null = null;
+
     try {
-      const supabase = createClient();
+      const previousLogoPath = logoPath;
+      let nextLogoPath = removeLogo ? null : logoPath;
+
+      // Upload a new logo first, using a unique object path.
+      if (logoFile) {
+        const extension = LOGO_TYPES[logoFile.type];
+
+        if (!extension) {
+          throw new Error("Unsupported logo image format.");
+        }
+
+        const newPath =
+          `business-logos/${business.id}/${crypto.randomUUID()}.${extension}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from("public-assets")
+          .upload(newPath, logoFile, {
+            cacheControl: "31536000",
+            contentType: logoFile.type,
+            upsert: false,
+          });
+
+        if (uploadError) throw uploadError;
+
+        uploadedLogoPath = newPath;
+        nextLogoPath = newPath;
+      }
 
       const { data, error } = await supabase.rpc(
         "customer_update_business_profile",
@@ -234,8 +355,7 @@ const key =
           p_business_profile_id: business.id,
           p_business_name: businessName.trim(),
           p_description: description.trim() || null,
-          // Kept for compatibility with the existing database function.
-          p_logo_path: business.logo_path,
+          p_logo_path: nextLogoPath,
           p_phone: phone.trim() || null,
           p_whatsapp_number: whatsapp.trim() || null,
           p_address: address.trim() || null,
@@ -256,8 +376,37 @@ const key =
         throw new Error("The database returned an unexpected update result.");
       }
 
-      setMessage("Business profile updated successfully.");
+      // The profile now references the new path (or no logo).
+      setLogoPath(nextLogoPath);
+      setLogoFile(null);
+      clearPreviewUrl();
+      setRemoveLogo(false);
+
+      // Delete the old logo only after the profile update succeeds.
+      if (previousLogoPath && previousLogoPath !== nextLogoPath) {
+        const { error: removalError } = await supabase.storage
+          .from("public-assets")
+          .remove([previousLogoPath]);
+
+        if (removalError) {
+          setMessage(
+            "Profile saved successfully. The previous logo could not be cleaned up and may need admin attention."
+          );
+        } else {
+          setMessage("Business profile updated successfully.");
+        }
+      } else {
+        setMessage("Business profile updated successfully.");
+      }
     } catch (error) {
+      // Remove a newly uploaded object if the profile update failed.
+      if (uploadedLogoPath) {
+        await supabase.storage
+          .from("public-assets")
+          .remove([uploadedLogoPath])
+          .catch(() => undefined);
+      }
+
       setMessage(
         error instanceof Error
           ? error.message
@@ -314,6 +463,97 @@ const key =
             placeholder="Describe your business and what you offer."
             className={inputClass}
           />
+        </div>
+
+        {/* Smart QR Pro business logo */}
+        <div className="rounded-xl border border-gray-200 p-4">
+          <h3 className="text-sm font-semibold">Business logo</h3>
+          <p className="mt-1 text-xs leading-5 text-gray-600">
+            Upload your business logo to display it on your public QR page.
+            JPEG, PNG, WebP or AVIF. Maximum size: 2 MB.
+          </p>
+
+          {(selectedPreviewUrl || (!removeLogo && currentLogoUrl)) && (
+            <div className="mt-4 flex items-center gap-4">
+              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-gray-50 p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={selectedPreviewUrl || currentLogoUrl || ""}
+                  alt="Business logo preview"
+                  className="h-full w-full object-contain"
+                />
+              </div>
+
+              <div className="min-w-0">
+                <p className="text-sm font-medium">
+                  {selectedPreviewUrl ? "New logo preview" : "Current logo"}
+                </p>
+                <p className="mt-1 text-xs text-gray-500">
+                  {logoFile
+                    ? logoFile.name
+                    : "Your saved business logo"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {removeLogo && (
+            <p className="mt-3 text-sm text-amber-700">
+              Logo removal is selected. Save the profile to confirm.
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <label className="inline-flex cursor-pointer items-center rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50">
+              {logoFile || (logoPath && !removeLogo)
+                ? "Choose another logo"
+                : "Upload logo"}
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                className="sr-only"
+                disabled={loading || business.business_status === "retired"}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  handleLogoSelection(file);
+                }}
+              />
+            </label>
+
+            {logoFile && (
+              <button
+                type="button"
+                onClick={clearSelectedLogo}
+                disabled={loading}
+                className="text-sm text-gray-600 underline disabled:opacity-50"
+              >
+                Cancel selection
+              </button>
+            )}
+
+            {logoPath && !removeLogo && !logoFile && (
+              <button
+                type="button"
+                onClick={requestLogoRemoval}
+                disabled={loading || business.business_status === "retired"}
+                className="text-sm text-red-700 underline disabled:opacity-50"
+              >
+                Remove logo
+              </button>
+            )}
+
+            {removeLogo && (
+              <button
+                type="button"
+                onClick={() => setRemoveLogo(false)}
+                disabled={loading}
+                className="text-sm text-gray-600 underline disabled:opacity-50"
+              >
+                Keep current logo
+              </button>
+            )}
+          </div>
         </div>
 
         <div>
@@ -487,6 +727,7 @@ const key =
           >
             + Add another link
           </button>
+
           <p className="text-xs text-gray-500">
             Up to 20 additional links. Use complete HTTPS URLs.
           </p>

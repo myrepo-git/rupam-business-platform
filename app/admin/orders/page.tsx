@@ -4,9 +4,6 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/utils/supabase/server";
 import LogoutButton from "@/app/dashboard/logout-button";
-import CreateOrderForm from "./create-order-form";
-import OrderFulfilmentForm from "./order-fulfilment-form";
-import type { OrderFulfilmentStatus } from "./actions";
 
 export const instant = false;
 
@@ -22,7 +19,7 @@ type Order = {
   subtotal: number;
   adjustment_amount: number;
   total_amount: number;
-  fulfilment_status: OrderFulfilmentStatus;
+  fulfilment_status: string;
   internal_notes: string | null;
 };
 
@@ -87,9 +84,9 @@ export default async function AdminOrdersPage({
   if (orderError) {
     return (
       <main className="mx-auto max-w-5xl px-5 py-12">
-        <h1 className="text-2xl font-semibold">Order management</h1>
+        <h1 className="text-2xl font-semibold">Order history</h1>
         <p className="mt-4 text-sm text-red-700">
-          Unable to load orders. Database read access or schema may need review.
+          Unable to load order history. Database read access or schema may need review.
         </p>
         <p className="mt-2 break-all text-xs text-gray-500">
           {orderError.message}
@@ -160,9 +157,12 @@ export default async function AdminOrdersPage({
           <p className="text-sm text-gray-500">
             Rupam Barman · Administration
           </p>
-          <h1 className="mt-1 text-3xl font-semibold">Order management</h1>
+          <h1 className="mt-1 text-3xl font-semibold">Order history</h1>
           <p className="mt-2 text-sm text-gray-600">
-            Create and review manually managed customer orders.
+            Historical records of manually recorded customer orders.
+          </p>
+          <p className="mt-1 text-xs text-gray-500">
+            QR sales and inventory operations are managed separately in the QR inventory section.
           </p>
         </div>
 
@@ -174,25 +174,15 @@ export default async function AdminOrdersPage({
         </div>
       </header>
 
-      <section className="mt-8 rounded-xl border p-5 sm:p-6">
-        <h2 className="text-xl font-semibold">Create new order</h2>
-        <p className="mt-1 text-sm text-gray-600">
-          Record the agreed products and prices. Payment is handled separately.
-        </p>
-        <div className="mt-6">
-          <CreateOrderForm />
-        </div>
-      </section>
-
-      <section className="mt-12">
+      <section className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-xl font-semibold">Recent orders</h2>
+          <h2 className="text-xl font-semibold">Recorded orders</h2>
           <span className="text-sm text-gray-500">
             Showing {filteredOrders.length} of {orders.length} recent orders
           </span>
         </div>
 
-        <form method="GET" className="mt-5 flex gap-2">
+        <form method="GET" className="mt-5 flex flex-wrap gap-2">
           <input
             type="search"
             name="q"
@@ -226,7 +216,7 @@ export default async function AdminOrdersPage({
           <div className="mt-5 rounded-xl border p-6">
             <p className="font-medium">No orders found</p>
             <p className="mt-1 text-sm text-gray-500">
-              Create an order above or change your search.
+              No matching historical orders were found.
             </p>
           </div>
         ) : (
@@ -311,15 +301,6 @@ export default async function AdminOrdersPage({
                     </p>
                   </div>
                 )}
-
-                <div className="mt-5 border-t pt-4">
-                  <h4 className="text-sm font-semibold">Update fulfilment</h4>
-                  <OrderFulfilmentForm
-                    key={`${order.id}:${order.fulfilment_status}`}
-                    orderId={order.id}
-                    currentStatus={order.fulfilment_status}
-                  />
-                </div>
 
                 <p className="mt-4 break-all border-t pt-3 font-mono text-xs text-gray-400">
                   {order.id}

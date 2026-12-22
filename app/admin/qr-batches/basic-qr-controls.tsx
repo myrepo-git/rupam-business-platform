@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useActionState } from "react";
@@ -66,7 +67,7 @@ export function BasicQrSaleForm({
 
   const [state, formAction, pending] = useActionState(
     sellBasicQr,
-    initialState,
+    initialState
   );
 
   return (
@@ -137,7 +138,9 @@ export function BasicQrSaleForm({
           </label>
 
           <label className="grid gap-1.5 text-sm">
-            <span className="font-medium">Google Review destination URL</span>
+            <span className="font-medium">
+              Google Review destination URL
+            </span>
             <input
               type="url"
               name="googleReviewUrl"
@@ -159,7 +162,7 @@ export function BasicQrSaleForm({
             />
             <span>
               I manually opened this exact URL and verified that it
-              leads to the correct business's Google Review destination.
+              leads to the correct business&apos;s Google Review destination.
             </span>
           </label>
 
@@ -193,7 +196,7 @@ export function BasicQrStatusForm({
 
   const [state, formAction, pending] = useActionState(
     setBasicQrStatus,
-    initialState,
+    initialState
   );
 
   return (

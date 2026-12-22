@@ -1,3 +1,4 @@
+
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
@@ -25,6 +26,7 @@ type ResolverResponse = {
     google_review_url?: unknown;
     website_url?: unknown;
     social_links?: unknown;
+    logo_path?: unknown;
   };
 };
 
@@ -38,6 +40,7 @@ type PublicBusiness = {
   google_review_url: string | null;
   website_url: string | null;
   social_links: Record<string, unknown> | null;
+  logo_url: string | null;
 };
 
 const PUBLIC_ID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
@@ -85,7 +88,6 @@ function safeGoogleReviewUrl(value: unknown): string | null {
 
   if (!allowedHosts.has(url.hostname.toLowerCase())) return null;
 
-  // Google's generic /url endpoint can forward visitors to unrelated sites.
   if (url.pathname.toLowerCase() === "/url") return null;
 
   return url.toString();
@@ -124,6 +126,17 @@ function safeWhatsAppUrl(value: unknown): string | null {
   return `https://wa.me/${digits}`;
 }
 
+function safeLogoPath(value: unknown): string | null {
+  const path = textOrNull(value);
+  if (!path) return null;
+
+  // Only accept the expected owner-scoped logo object path.
+  const pattern =
+    /^business-logos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(jpg|png|webp|avif)$/i;
+
+  return pattern.test(path) ? path : null;
+}
+
 function socialEntries(
   value: unknown,
 ): Array<{ key: string; label: string; href: string }> {
@@ -153,7 +166,6 @@ function socialEntries(
 
     if (!key || !href || key.length > 50) continue;
 
-    // Treat X and Twitter as aliases; also skip repeated destinations.
     const aliasKey = normalizedKey === "twitter" ? "x" : normalizedKey;
 
     if (seenKeys.has(aliasKey) || seenUrls.has(href)) continue;
@@ -229,6 +241,37 @@ function BusinessPage({ business }: { business: PublicBusiness }) {
         </header>
 
         <section className="qr-business-hero">
+          {business.logo_url && (
+            <div
+              style={{
+                width: "88px",
+                height: "88px",
+                margin: "0 auto 24px",
+                borderRadius: "18px",
+                overflow: "hidden",
+                background: "#ffffff",
+                border: "1px solid rgba(0,0,0,0.08)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              {/* The URL is generated from the validated public-assets object path. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={business.logo_url}
+                alt={`${business.business_name} logo`}
+                width={88}
+                height={88}
+                style={{
+                  width: "100%",
+                  height: "100%",
+                  objectFit: "contain",
+                }}
+              />
+            </div>
+          )}
+
           <p className="qr-eyebrow">WELCOME</p>
 
           <h1>{business.business_name}</h1>
@@ -459,6 +502,12 @@ export default async function PublicQrPage({
     );
   }
 
+  const logoPath = safeLogoPath(raw.logo_path);
+  const logoUrl = logoPath
+    ? supabase.storage.from("public-assets").getPublicUrl(logoPath).data
+        .publicUrl
+    : null;
+
   return (
     <BusinessPage
       business={{
@@ -476,6 +525,7 @@ export default async function PublicQrPage({
           !Array.isArray(raw.social_links)
             ? (raw.social_links as Record<string, unknown>)
             : null,
+        logo_url: logoUrl,
       }}
     />
   );

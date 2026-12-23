@@ -45,7 +45,7 @@ function isTestBatch(batch: BatchRecord): boolean {
 
 function errorState(
   message: string,
-  operationKey = randomUUID(),
+  operationKey: string = randomUUID(),
 ): BasicQrOperationState {
   return {
     status: "error",

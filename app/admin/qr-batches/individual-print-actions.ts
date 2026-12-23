@@ -49,7 +49,7 @@ function sha256(value: Buffer): string {
 
 function errorState(
   message: string,
-  operationKey = randomUUID(),
+  operationKey: string = randomUUID(),
 ): IndividualPrintState {
   return {
     status: "error",

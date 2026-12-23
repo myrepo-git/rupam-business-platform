@@ -87,7 +87,7 @@ export default function QrBatchTransitionForm({
 
           <span>
             {action === "quality_check"
-              ? "I have physically scanned sample QR codes on a separate device, checked the generated assets and manifest, and verified the destination."
+              ? "I confirm that I have downloaded and reviewed the generated QR PNG files and CSV manifest, scanned a sample QR using a separate phone or device, and verified that it opens the intended production URL: https://rupambarman.com/q/{public_id}."
               : "I confirm the approved batch has been physically printed and checked."}
           </span>
         </label>

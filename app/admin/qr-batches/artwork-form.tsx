@@ -2,6 +2,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import {
   generateQrArtwork,
   type GenerateQrArtworkState,
@@ -273,10 +274,17 @@ export default function QrArtworkForm({
                   </p>
                 ) : null}
 
-                <p className="mt-3 text-xs text-gray-500">
-                  The manifest is stored privately. A separate authorized
-                  download action will provide its temporary download link.
+                <p className="mt-3 text-sm text-gray-600">
+                  To download the verified CSV manifest and individual QR PNG
+                  files, open QR stock lookup and search using this batch code.
                 </p>
+
+                <Link
+                  href="/admin/qr-stock"
+                  className="mt-3 inline-flex rounded-lg bg-black px-4 py-2 text-sm font-medium text-white"
+                >
+                  Open QR stock lookup
+                </Link>
               </div>
             ) : null}
           </>

@@ -108,8 +108,8 @@ function getPublicBaseUrl(): string {
     url.hash ||
     url.pathname !== "/" ||
     url.port ||
-    configured !== url.origin &&
-      configured !== `${url.origin}/` ||
+    (configured !== url.origin &&
+      configured !== `${url.origin}/`) ||
     isIP(hostname) !== 0 ||
     !validDnsName ||
     hostname === "localhost" ||
@@ -329,7 +329,9 @@ export async function generateProductionQrChunk(
 
     const { data: batch, error: batchError } = await supabase
       .from("qr_batches")
-      .select("id, batch_code, status, hold_level, planned_count")
+      .select(
+        "id, batch_code, status, hold_level, planned_count, is_test",
+      )
       .eq("id", batchId)
       .maybeSingle();
 
@@ -337,8 +339,13 @@ export async function generateProductionQrChunk(
       throw new Error("The selected QR batch could not be found.");
     }
 
-    // Server-side protection: test batches must never enter production.
-    if (batch.batch_code.toUpperCase().startsWith("RBP-TEST-")) {
+    // Server-side protection: reject test batches by database flag
+    // and by naming convention. Either condition independently blocks
+    // production artwork generation.
+    if (
+      batch.is_test === true ||
+      batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
+    ) {
       throw new Error(
         "Test batches cannot enter the production QR workflow.",
       );

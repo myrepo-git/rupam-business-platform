@@ -99,6 +99,13 @@ export default async function AdminPage() {
 
         <div className="flex flex-wrap items-center gap-3">
           <Link
+            href="/admin/qr-stock"
+            className="rounded-lg border px-4 py-2 text-sm"
+          >
+            QR stock
+          </Link>
+
+          <Link
             href="/admin/orders"
             className="rounded-lg border px-4 py-2 text-sm"
           >

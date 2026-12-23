@@ -46,6 +46,16 @@ function isValidSupportReference(value: string): boolean {
   return /^QR-[0-9A-F]{10}$/.test(value);
 }
 
+function isTestBatch(batch: {
+  batch_code: string;
+  is_test: boolean;
+}): boolean {
+  return (
+    batch.is_test === true ||
+    batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
+  );
+}
+
 function getPublicBaseUrl(): string {
   const configured = process.env.QR_PUBLIC_BASE_URL?.trim();
 
@@ -238,9 +248,13 @@ async function createOrVerifyManifest(
   batchId: string,
   plannedCount: number,
   batchCode: string,
+  batchIsTest: boolean,
 ): Promise<{ path: string; sha256: string }> {
   if (
-    batchCode.toUpperCase().startsWith("RBP-TEST-")
+    isTestBatch({
+      batch_code: batchCode,
+      is_test: batchIsTest,
+    })
   ) {
     throw new Error(
       "Test batches cannot enter the production quality-check workflow.",
@@ -485,7 +499,7 @@ export async function transitionQrBatch(
     const { data: batch, error: batchError } = await supabase
       .from("qr_batches")
       .select(
-        "id, batch_code, status, hold_level, planned_count",
+        "id, batch_code, status, hold_level, planned_count, is_test",
       )
       .eq("id", batchId)
       .maybeSingle();
@@ -496,9 +510,10 @@ export async function transitionQrBatch(
       );
     }
 
-    const isTestBatch = batch.batch_code
-      .toUpperCase()
-      .startsWith("RBP-TEST-");
+    const testBatch = isTestBatch({
+      batch_code: batch.batch_code,
+      is_test: batch.is_test === true,
+    });
 
     const productionActions = [
       "quality_check",
@@ -508,7 +523,7 @@ export async function transitionQrBatch(
     ];
 
     if (
-      isTestBatch &&
+      testBatch &&
       productionActions.includes(action)
     ) {
       throw new Error(
@@ -534,6 +549,7 @@ export async function transitionQrBatch(
         batchId,
         batch.planned_count,
         batch.batch_code,
+        batch.is_test === true,
       );
 
       manifestPath = manifest.path;

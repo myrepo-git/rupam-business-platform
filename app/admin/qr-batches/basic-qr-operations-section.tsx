@@ -1,3 +1,4 @@
+
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/utils/supabase/server";
 import {
@@ -32,15 +33,32 @@ type BatchRow = {
   is_test: boolean;
 };
 
+function isTestBatch(batch: BatchRow): boolean {
+  return (
+    batch.is_test === true ||
+    batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
+  );
+}
+
+function isEligibleCommercialBatch(batch: BatchRow): boolean {
+  return (
+    !isTestBatch(batch) &&
+    batch.hold_level === "none" &&
+    ["print_approved", "printed", "closed"].includes(batch.status)
+  );
+}
+
 function LoadError({ messages }: { messages: string[] }) {
   return (
     <section className="mt-10 rounded-xl border p-5">
       <h2 className="text-xl font-semibold">
         Basic QR sales and management
       </h2>
+
       <p className="mt-2 text-sm text-red-700">
         Basic QR information could not be loaded. No changes were made.
       </p>
+
       <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-gray-500">
         {messages.map((message, index) => (
           <li key={index}>{message}</li>
@@ -103,27 +121,31 @@ export default async function BasicQrOperationsSection() {
       .select("id, batch_code, status, hold_level, is_test")
       .in("id", batchIds);
 
-    if (error) {
-      return <LoadError messages={[error.message]} />;
+    if (error || !data) {
+      return (
+        <LoadError
+          messages={[
+            error?.message ?? "Unable to load QR batch information.",
+          ]}
+        />
+      );
     }
 
-    batches = (data ?? []) as BatchRow[];
+    batches = data as BatchRow[];
   }
 
   const batchById = new Map(
     batches.map((batch) => [batch.id, batch]),
   );
 
+  // Commercial sale inventory:
+  // physically printed + unassigned + no product mode
+  // + production batch + no hold.
   const availableQrs: BasicQrInventoryOption[] =
     inventoryRows.flatMap((qr) => {
       const batch = batchById.get(qr.batch_id);
 
-      if (
-        !batch ||
-        batch.is_test ||
-        batch.hold_level !== "none" ||
-        !["print_approved", "printed", "closed"].includes(batch.status)
-      ) {
+      if (!batch || !isEligibleCommercialBatch(batch)) {
         return [];
       }
 
@@ -137,11 +159,13 @@ export default async function BasicQrOperationsSection() {
       ];
     });
 
+  // Existing commercial Basic QR identities remain manageable.
+  // Test-batch identities are never presented as customers.
   const managedQrs: ManagedBasicQrOption[] =
     managedRows.flatMap((qr) => {
       const batch = batchById.get(qr.batch_id);
 
-      if (!batch) {
+      if (!batch || isTestBatch(batch)) {
         return [];
       }
 
@@ -151,7 +175,9 @@ export default async function BasicQrOperationsSection() {
           publicId: qr.public_id,
           supportReference: qr.support_reference,
           batchCode: batch.batch_code,
-          businessName: qr.basic_business_name ?? "Business name unavailable",
+          businessName:
+            qr.basic_business_name ??
+            "Business name unavailable",
           businessPhone: qr.basic_business_phone,
           assignmentStatus: qr.assignment_status,
         },
@@ -164,20 +190,26 @@ export default async function BasicQrOperationsSection() {
         <h2 className="text-xl font-semibold">
           Basic QR sales and management
         </h2>
+
         <p className="mt-1 text-sm text-gray-600">
           Sell a printed physical QR stand directly to a business.
           No customer account or order entry is required.
         </p>
+
         <p className="mt-2 text-xs text-gray-500">
-          Availability is derived from printed, unassigned,
-          non-test inventory in an eligible unheld batch.
-          The database validates every sale again when submitted.
+          Available stock includes only printed, unassigned,
+          non-test QR identities in eligible batches without
+          an active hold. The database validates every sale
+          again when submitted.
         </p>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="rounded-lg border p-4">
-          <h3 className="font-semibold">1. Sell a Basic QR</h3>
+          <h3 className="font-semibold">
+            1. Sell a Basic QR
+          </h3>
+
           <p className="mt-1 text-sm text-gray-600">
             Available physical QR stands: {availableQrs.length}
           </p>
@@ -189,7 +221,10 @@ export default async function BasicQrOperationsSection() {
         </div>
 
         <div className="rounded-lg border p-4">
-          <h3 className="font-semibold">2. Manage Basic QR</h3>
+          <h3 className="font-semibold">
+            2. Manage Basic QR
+          </h3>
+
           <p className="mt-1 text-sm text-gray-600">
             Active or paused Basic QR identities: {managedQrs.length}
           </p>
@@ -207,13 +242,18 @@ export default async function BasicQrOperationsSection() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium">{qr.businessName}</p>
+                      <p className="font-medium">
+                        {qr.businessName}
+                      </p>
+
                       <p className="mt-1 text-xs text-gray-500">
                         {qr.supportReference} · {qr.publicId}
                       </p>
+
                       <p className="mt-1 text-xs text-gray-500">
                         Batch: {qr.batchCode}
                       </p>
+
                       {qr.businessPhone && (
                         <p className="mt-1 text-xs text-gray-500">
                           Phone: {qr.businessPhone}

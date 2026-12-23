@@ -18,6 +18,13 @@ type QrRow = {
   assignment_status: "assigned" | "paused";
 };
 
+type InventoryRow = {
+  id: string;
+  public_id: string;
+  support_reference: string;
+  batch_id: string;
+};
+
 type BatchRow = {
   id: string;
   batch_code: string;
@@ -37,15 +44,24 @@ type ApprovedRequestRow = {
   requester_user_id: string;
 };
 
+function isTestBatch(batch: BatchRow): boolean {
+  return (
+    batch.is_test === true ||
+    batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
+  );
+}
+
 function LoadError({ message }: { message: string }) {
   return (
     <section className="mt-10 rounded-xl border p-5">
       <h2 className="text-xl font-semibold">
         Pro QR assignment and activation
       </h2>
+
       <p className="mt-2 text-sm text-red-700">
         Pro QR operations could not be loaded. No changes were made.
       </p>
+
       <p className="mt-2 break-words text-xs text-gray-500">
         {message}
       </p>
@@ -95,10 +111,14 @@ export default async function ProQrOperationsSection() {
     return <LoadError message={initialErrors.join(" | ")} />;
   }
 
-  const inventoryRows = inventoryData ?? [];
+  const inventoryRows =
+    (inventoryData ?? []) as InventoryRow[];
+
   const approvedRequests =
     (approvedRequestData ?? []) as ApprovedRequestRow[];
-  const assignedRows = (assignedData ?? []) as QrRow[];
+
+  const assignedRows =
+    (assignedData ?? []) as QrRow[];
 
   const approvedOwnerIds = Array.from(
     new Set(
@@ -124,7 +144,9 @@ export default async function ProQrOperationsSection() {
       approvedOwnerIds.length > 0
         ? supabase
             .from("business_profiles")
-            .select("id, owner_user_id, business_name, business_status")
+            .select(
+              "id, owner_user_id, business_name, business_status",
+            )
             .in("owner_user_id", approvedOwnerIds)
             .eq("business_status", "draft")
             .limit(1000)
@@ -133,7 +155,9 @@ export default async function ProQrOperationsSection() {
       assignedProfileIds.length > 0
         ? supabase
             .from("business_profiles")
-            .select("id, owner_user_id, business_name, business_status")
+            .select(
+              "id, owner_user_id, business_name, business_status",
+            )
             .in("id", assignedProfileIds)
         : Promise.resolve({ data: [], error: null }),
     ]);
@@ -185,7 +209,9 @@ export default async function ProQrOperationsSection() {
     batchIds.length > 0
       ? await supabase
           .from("qr_batches")
-          .select("id, batch_code, status, hold_level, is_test")
+          .select(
+            "id, batch_code, status, hold_level, is_test",
+          )
           .in("id", batchIds)
       : { data: [], error: null };
 
@@ -205,13 +231,16 @@ export default async function ProQrOperationsSection() {
     "closed",
   ];
 
+  // Basic and Pro use the same physical inventory.
+  // Only printed, unassigned, unallocated identities from
+  // non-test, unheld, eligible batches appear here.
   const availableQrs: ProQrInventoryOption[] =
     inventoryRows.flatMap((qr) => {
       const batch = batchById.get(qr.batch_id);
 
       if (
         !batch ||
-        batch.is_test ||
+        isTestBatch(batch) ||
         batch.hold_level !== "none" ||
         !eligibleBatchStatuses.includes(batch.status)
       ) {
@@ -235,9 +264,12 @@ export default async function ProQrOperationsSection() {
       ownerUserId: profile.owner_user_id,
     }));
 
+  // Only assigned/paused Pro identities with their matching
+  // draft/paused profile are shown for initial activation.
   const assignedQrs: AssignedProQrOption[] =
     assignedRows.flatMap((qr) => {
       const batch = batchById.get(qr.batch_id);
+
       const profile = qr.business_profile_id
         ? profileById.get(qr.business_profile_id)
         : undefined;
@@ -245,7 +277,7 @@ export default async function ProQrOperationsSection() {
       if (
         !batch ||
         !profile ||
-        batch.is_test ||
+        isTestBatch(batch) ||
         batch.hold_level !== "none" ||
         !eligibleBatchStatuses.includes(batch.status)
       ) {
@@ -291,8 +323,9 @@ export default async function ProQrOperationsSection() {
         </p>
 
         <p className="mt-2 text-xs text-gray-500">
-          Test batches and held inventory are excluded. The database
-          performs the authoritative checks when an operation runs.
+          Test batches and held inventory are excluded. Basic and
+          Pro share the same printed QR stock. The database performs
+          the authoritative checks when an operation runs.
         </p>
       </div>
 
@@ -304,7 +337,7 @@ export default async function ProQrOperationsSection() {
 
           <p className="mt-1 text-sm text-gray-600">
             Eligible printed QR stock: {availableQrs.length}
-            {" Â· "}
+            {" · "}
             Approved draft profiles: {profiles.length}
           </p>
 
@@ -341,7 +374,7 @@ export default async function ProQrOperationsSection() {
                   </p>
 
                   <p className="mt-1 break-all text-xs text-gray-500">
-                    {qr.supportReference} Â· {qr.publicId}
+                    {qr.supportReference} · {qr.publicId}
                   </p>
 
                   <p className="mt-1 text-xs text-gray-500">
@@ -350,7 +383,7 @@ export default async function ProQrOperationsSection() {
 
                   <p className="mt-1 text-xs text-gray-500">
                     Assignment: {qr.assignmentStatus}
-                    {" Â· "}
+                    {" · "}
                     Profile: {qr.businessStatus}
                   </p>
 

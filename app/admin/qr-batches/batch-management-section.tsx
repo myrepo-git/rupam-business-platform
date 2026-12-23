@@ -2,7 +2,6 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@/utils/supabase/server";
 import QrBatchTransitionForm from "./batch-transition-form";
-import IndividualPrintForm from "./individual-print-form";
 
 type Batch = {
   id: string;
@@ -58,6 +57,7 @@ function emptyCounts(): BatchCounts {
 function actionOptions(
   batch: Batch,
   counts: BatchCounts,
+  inventoryReconciled: boolean,
 ): BatchActionOption[] {
   if (batch.hold_level !== "none") {
     return [
@@ -92,34 +92,26 @@ function actionOptions(
 
   const options: BatchActionOption[] = [];
 
-  if (batch.status === "generated") {
+  if (
+    ["generated", "print_approved"].includes(batch.status) &&
+    inventoryReconciled &&
+    counts.generated === 0 &&
+    counts.printReady > 0
+  ) {
     options.push({
-      value: "quality_check",
-      label: "Run quality check",
+      value: "mark_printed",
+      label: "Mark entire batch as printed",
     });
-  } else if (batch.status === "quality_checked") {
-    options.push({
-      value: "approve_print",
-      label: "Approve for printing",
-    });
-  } else if (batch.status === "print_approved") {
-    if (counts.printReady > 0) {
-      options.push({
-        value: "mark_printed",
-        label: "Confirm remaining batch printing",
-      });
-    } else if (
-      counts.printed + counts.voided === batch.planned_count
-    ) {
-      options.push({
-        value: "close",
-        label: "Close reconciled batch",
-      });
-    }
-  } else if (batch.status === "printed") {
+  }
+
+  if (
+    batch.status === "printed" &&
+    inventoryReconciled &&
+    counts.printed + counts.voided === batch.planned_count
+  ) {
     options.push({
       value: "close",
-      label: "Close batch",
+      label: "Close reconciled batch",
     });
   }
 
@@ -239,8 +231,8 @@ export default async function QrBatchManagementSection() {
         </h2>
 
         <p className="mt-1 text-sm text-gray-600">
-          Track digital QR generation, physical printing and
-          commercial inventory readiness.
+          Track generated QR assets, confirm physical batch printing,
+          and monitor commercial inventory.
         </p>
       </div>
 
@@ -263,35 +255,40 @@ export default async function QrBatchManagementSection() {
 
             const testBatch = isTestBatch(batch);
 
-            const options = actionOptions(
-              batch,
-              batchCounts,
-            );
-
-            const batchQrs = qrStates.filter(
-              (qr) => qr.batch_id === batch.id,
-            );
-
-            const individuallyPrintable =
-              !testBatch &&
-              !qrError &&
-              batch.status === "print_approved" &&
-              batch.hold_level === "none"
-                ? batchQrs.filter(
-                    (qr) =>
-                      qr.inventory_status === "print_ready" &&
-                      qr.assignment_status === "unassigned" &&
-                      Boolean(qr.asset_path) &&
-                      Boolean(qr.asset_sha256),
-                  )
-                : [];
-
             const inventoryReconciled =
               batchCounts.generated +
                 batchCounts.printReady +
                 batchCounts.printed +
                 batchCounts.voided ===
               batch.planned_count;
+
+            const options = qrError
+              ? []
+              : actionOptions(
+                  batch,
+                  batchCounts,
+                  inventoryReconciled,
+                );
+
+            const commerciallyAvailable =
+              !testBatch &&
+              batch.status === "printed" &&
+              batch.hold_level === "none"
+                ? Math.max(
+                    0,
+                    batchCounts.printed - batchCounts.assigned,
+                  )
+                : 0;
+
+            const canConfirmPrinting =
+              !testBatch &&
+              batch.hold_level === "none" &&
+              ["generated", "print_approved"].includes(
+                batch.status,
+              ) &&
+              inventoryReconciled &&
+              batchCounts.generated === 0 &&
+              batchCounts.printReady > 0;
 
             return (
               <article
@@ -313,8 +310,7 @@ export default async function QrBatchManagementSection() {
 
                     {testBatch && (
                       <p className="mt-2 text-xs font-medium text-amber-800">
-                        Test batch — permanently excluded from
-                        commercial inventory.
+                        Test batch — excluded from commercial inventory.
                       </p>
                     )}
                   </div>
@@ -377,41 +373,31 @@ export default async function QrBatchManagementSection() {
                   </span>
                 </div>
 
-                {individuallyPrintable.length > 0 && (
-                  <div className="mt-5 border-t pt-4">
-                    <h4 className="font-medium">
-                      Confirm individual physical printing
-                    </h4>
-
-                    <p className="mt-1 text-xs text-gray-500">
-                      Confirm an identity only after its exact
-                      physical stand has been printed and checked.
+                {!testBatch && batch.status === "printed" && (
+                  <div className="mt-3 rounded-lg border p-3">
+                    <p className="text-sm font-medium">
+                      Commercial inventory
                     </p>
-
-                    <div className="mt-3 max-h-96 space-y-2 overflow-y-auto">
-                      {individuallyPrintable.map((qr) => (
-                        <IndividualPrintForm
-                          key={qr.id}
-                          qrId={qr.id}
-                          supportReference={qr.support_reference}
-                          operationKey={randomUUID()}
-                        />
-                      ))}
-                    </div>
+                    <p className="mt-1 text-sm text-gray-600">
+                      {batch.hold_level !== "none"
+                        ? "Unavailable while this batch is on hold."
+                        : `${commerciallyAvailable} printed, unassigned QR identities available for sale or assignment.`}
+                    </p>
                   </div>
                 )}
 
-                {!testBatch &&
-                  !qrError &&
-                  batch.status === "print_approved" &&
-                  batchCounts.printReady > 0 && (
-                    <p className="mt-3 text-xs text-gray-600">
-                      You may confirm stands individually above.
-                      Use the batch confirmation only after all
-                      remaining print-ready stands have actually
-                      been printed and checked.
+                {canConfirmPrinting && (
+                  <div className="mt-4 rounded-lg border border-blue-200 p-3">
+                    <p className="text-sm font-medium">
+                      Physical printing confirmation available
                     </p>
-                  )}
+                    <p className="mt-1 text-sm text-gray-600">
+                      The QR assets are registered and the batch
+                      inventory is reconciled. Print the complete
+                      batch physically before confirming it here.
+                    </p>
+                  </div>
+                )}
 
                 {!qrError && (
                   <QrBatchTransitionForm

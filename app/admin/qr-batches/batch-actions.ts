@@ -9,7 +9,7 @@ import { validateQrPng } from "@/utils/qr/validate-png";
 
 const BUCKET = "qr-assets";
 
-type ManifestQr = {
+type QrPrintRecord = {
   id: string;
   public_id: string;
   support_reference: string;
@@ -19,10 +19,26 @@ type ManifestQr = {
   asset_sha256: string | null;
 };
 
+type BatchRecord = {
+  id: string;
+  batch_code: string;
+  status: string;
+  hold_level: string;
+  planned_count: number;
+  is_test: boolean;
+};
+
 export type BatchTransitionState = {
   status: "idle" | "success" | "error";
   message: string;
 };
+
+type BatchAction =
+  | "mark_printed"
+  | "close"
+  | "set_inventory_hold"
+  | "set_security_hold"
+  | "release_hold";
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -30,30 +46,12 @@ function isUuid(value: string): boolean {
   );
 }
 
-function sha256(value: Buffer | string): string {
+function sha256(value: Buffer): string {
   return createHash("sha256").update(value).digest("hex");
-}
-
-function csvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`;
 }
 
 function isValidPublicId(value: string): boolean {
   return /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(value);
-}
-
-function isValidSupportReference(value: string): boolean {
-  return /^QR-[0-9A-F]{10}$/.test(value);
-}
-
-function isTestBatch(batch: {
-  batch_code: string;
-  is_test: boolean;
-}): boolean {
-  return (
-    batch.is_test === true ||
-    batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
-  );
 }
 
 function getPublicBaseUrl(): string {
@@ -61,7 +59,7 @@ function getPublicBaseUrl(): string {
 
   if (!configured) {
     throw new Error(
-      "QR_PUBLIC_BASE_URL is not configured. Configure the final public HTTPS domain before quality checking a production batch.",
+      "QR_PUBLIC_BASE_URL is not configured. Production QR printing requires the final public HTTPS domain.",
     );
   }
 
@@ -92,14 +90,15 @@ function getPublicBaseUrl(): string {
   ];
 
   const labels = hostname.split(".");
-
   const validDnsName =
     labels.length >= 2 &&
     labels.every(
       (label) =>
         label.length >= 1 &&
         label.length <= 63 &&
-        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label),
+        /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(
+          label,
+        ),
     );
 
   if (
@@ -116,7 +115,9 @@ function getPublicBaseUrl(): string {
     isIP(hostname) !== 0 ||
     !validDnsName ||
     hostname === "localhost" ||
-    reservedSuffixes.some((suffix) => hostname.endsWith(suffix))
+    reservedSuffixes.some((suffix) =>
+      hostname.endsWith(suffix),
+    )
   ) {
     throw new Error(
       "QR_PUBLIC_BASE_URL must be a public HTTPS domain origin without an IP address, localhost, internal hostname, custom port, credentials, path, query parameters or fragments.",
@@ -124,6 +125,23 @@ function getPublicBaseUrl(): string {
   }
 
   return url.origin;
+}
+
+function isTestBatch(batch: {
+  batch_code: string;
+  is_test: boolean;
+}): boolean {
+  return (
+    batch.is_test === true ||
+    batch.batch_code.toUpperCase().startsWith("RBP-TEST-")
+  );
+}
+
+function errorState(message: string): BatchTransitionState {
+  return {
+    status: "error",
+    message,
+  };
 }
 
 async function requireActiveAdmin() {
@@ -157,51 +175,68 @@ async function requireActiveAdmin() {
 }
 
 /**
- * Reconstructs and verifies every production QR asset before
- * creating the final manifest.
+ * Independently verifies the stored PNG files before the administrator
+ * confirms that the complete physical batch has been printed.
  *
  * Checks:
- * 1. Database asset path and SHA-256 metadata.
- * 2. Actual private Storage object availability.
- * 3. Actual downloaded PNG SHA-256.
- * 4. Independent QR decoding against the exact destination URL.
+ * 1. Every QR identity is valid.
+ * 2. Every print-ready identity is unassigned.
+ * 3. Every asset path belongs to the selected batch and QR identity.
+ * 4. Every registered SHA-256 hash is valid.
+ * 5. The actual private Storage object exists.
+ * 6. The downloaded PNG matches its registered SHA-256 hash.
+ * 7. The PNG independently decodes to the exact permanent QR destination.
+ *
+ * The database RPC performs the authoritative inventory reconciliation
+ * and state transition after these checks pass.
  */
 async function verifyStoredPrintReadyAssets(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  rows: ManifestQr[],
+  rows: QrPrintRecord[],
   baseUrl: string,
   assetPrefix: string,
 ): Promise<void> {
   const storage = supabase.storage.from(BUCKET);
 
   for (const row of rows) {
+    if (!isValidPublicId(row.public_id)) {
+      throw new Error(
+        `Invalid QR public identity: ${row.public_id}.`,
+      );
+    }
+
+    if (!/^QR-[0-9A-F]{10}$/.test(row.support_reference)) {
+      throw new Error(
+        `Invalid support reference for QR ${row.public_id}.`,
+      );
+    }
+
     if (row.inventory_status !== "print_ready") {
       continue;
     }
 
-    if (
-      !isValidPublicId(row.public_id) ||
-      !isValidSupportReference(row.support_reference)
-    ) {
+    if (row.assignment_status !== "unassigned") {
       throw new Error(
-        `Invalid QR identity or support reference for ${row.public_id}.`,
+        `QR ${row.public_id} is not unassigned. Inspect this identity before printing the batch.`,
       );
     }
 
-    const expectedPath =
-      `${assetPrefix}/${row.public_id}.png`;
-
-    const destination =
-      `${baseUrl}/q/${row.public_id}`;
-
     if (
-      row.assignment_status !== "unassigned" ||
-      row.asset_path !== expectedPath ||
+      !row.asset_path ||
       !row.asset_sha256 ||
       !/^[0-9a-f]{64}$/.test(row.asset_sha256)
     ) {
       throw new Error(
-        `Production artwork metadata is invalid for ${row.public_id}. Stop and inspect this QR record.`,
+        `QR ${row.public_id} has missing or invalid asset metadata.`,
+      );
+    }
+
+    const expectedPath = `${assetPrefix}/${row.public_id}.png`;
+    const destination = `${baseUrl}/q/${row.public_id}`;
+
+    if (row.asset_path !== expectedPath) {
+      throw new Error(
+        `QR ${row.public_id} has an unexpected asset path. Batch printing is blocked.`,
       );
     }
 
@@ -210,7 +245,7 @@ async function verifyStoredPrintReadyAssets(
 
     if (downloadError || !storedFile) {
       throw new Error(
-        `Unable to retrieve the registered PNG for ${row.public_id}: ${downloadError?.message ?? "file not found"}.`,
+        `Unable to retrieve the stored PNG for ${row.public_id}: ${downloadError?.message ?? "file not found"}.`,
       );
     }
 
@@ -218,18 +253,13 @@ async function verifyStoredPrintReadyAssets(
       await storedFile.arrayBuffer(),
     );
 
-    const actualHash = sha256(png);
-
-    if (actualHash !== row.asset_sha256) {
+    if (sha256(png) !== row.asset_sha256) {
       throw new Error(
-        `Stored PNG SHA-256 verification failed for ${row.public_id}. The final manifest was not created.`,
+        `Stored PNG SHA-256 verification failed for ${row.public_id}. Batch printing is blocked.`,
       );
     }
 
-    const validation = validateQrPng(
-      png,
-      destination,
-    );
+    const validation = validateQrPng(png, destination);
 
     if (!validation.valid) {
       throw new Error(
@@ -239,90 +269,81 @@ async function verifyStoredPrintReadyAssets(
   }
 }
 
-/**
- * Reconstruct the exact manifest produced by production-actions.ts.
- * Never overwrite an existing manifest with different content.
- */
-async function createOrVerifyManifest(
+async function completeBatchPrinting(
   supabase: Awaited<ReturnType<typeof createClient>>,
-  batchId: string,
-  plannedCount: number,
-  batchCode: string,
-  batchIsTest: boolean,
-): Promise<{ path: string; sha256: string }> {
-  if (
-    isTestBatch({
-      batch_code: batchCode,
-      is_test: batchIsTest,
-    })
-  ) {
+  batch: BatchRecord,
+  operationKey: string,
+): Promise<BatchTransitionState> {
+  if (isTestBatch(batch)) {
     throw new Error(
-      "Test batches cannot enter the production quality-check workflow.",
+      "Test batches cannot enter commercial printing.",
     );
   }
 
-  const baseUrl = getPublicBaseUrl();
-
-  const originHash = sha256(baseUrl).slice(0, 12);
-
-  const assetPrefix =
-    `batches/${batchId}/${originHash}`;
+  if (
+    !["generated", "print_approved"].includes(batch.status) ||
+    batch.hold_level !== "none"
+  ) {
+    throw new Error(
+      "Only an unheld generated or legacy print-approved batch can be marked printed.",
+    );
+  }
 
   const { data, error } = await supabase
     .from("qr_codes")
     .select(
       "id, public_id, support_reference, inventory_status, assignment_status, asset_path, asset_sha256",
     )
-    .eq("batch_id", batchId)
+    .eq("batch_id", batch.id)
     .order("created_at", { ascending: true });
 
   if (error || !data) {
     throw new Error(
-      `Unable to read QR inventory for the manifest: ${error?.message ?? "No data returned"}.`,
+      `Unable to inspect batch QR inventory: ${error?.message ?? "No data returned"}.`,
     );
   }
 
-  const rows = data as ManifestQr[];
+  const rows = data as QrPrintRecord[];
 
-  if (rows.length !== plannedCount) {
+  if (rows.length !== batch.planned_count) {
     throw new Error(
-      `Manifest blocked: expected ${plannedCount} QR records but found ${rows.length}.`,
+      `Batch reconciliation failed: expected ${batch.planned_count} QR identities but found ${rows.length}.`,
     );
   }
 
-  // Validate every identity and inventory state before touching Storage.
-  for (const row of rows) {
-    if (
-      !isValidPublicId(row.public_id) ||
-      !isValidSupportReference(row.support_reference)
-    ) {
-      throw new Error(
-        `Invalid QR identity or support reference for ${row.public_id}.`,
-      );
-    }
+  const generatedCount = rows.filter(
+    (row) => row.inventory_status === "generated",
+  ).length;
 
-    if (row.inventory_status === "print_ready") {
-      const expectedPath =
-        `${assetPrefix}/${row.public_id}.png`;
+  const printReadyCount = rows.filter(
+    (row) => row.inventory_status === "print_ready",
+  ).length;
 
-      if (
-        row.assignment_status !== "unassigned" ||
-        row.asset_path !== expectedPath ||
-        !row.asset_sha256 ||
-        !/^[0-9a-f]{64}$/.test(row.asset_sha256)
-      ) {
-        throw new Error(
-          `QR ${row.public_id} has incomplete or unexpected production asset metadata.`,
-        );
-      }
-    } else if (row.inventory_status !== "voided") {
-      throw new Error(
-        `QR ${row.public_id} is not print-ready or voided. Finish production artwork generation before QC.`,
-      );
-    }
+  const printedCount = rows.filter(
+    (row) => row.inventory_status === "printed",
+  ).length;
+
+  const voidedCount = rows.filter(
+    (row) => row.inventory_status === "voided",
+  ).length;
+
+  if (
+    generatedCount !== 0 ||
+    printReadyCount + printedCount + voidedCount !==
+      batch.planned_count ||
+    printReadyCount + printedCount === 0
+  ) {
+    throw new Error(
+      "Batch inventory is not fully reconciled. Every identity must be print-ready, already printed, or voided, with at least one printable or printed identity.",
+    );
   }
 
-  // Verify actual stored files before preparing the manifest.
+  const baseUrl = getPublicBaseUrl();
+  const originHash = sha256(
+    Buffer.from(baseUrl, "utf8"),
+  ).slice(0, 12);
+  const assetPrefix = `batches/${batch.id}/${originHash}`;
+
   await verifyStoredPrintReadyAssets(
     supabase,
     rows,
@@ -330,85 +351,88 @@ async function createOrVerifyManifest(
     assetPrefix,
   );
 
-  // Keep this CSV structure identical to production-actions.ts.
-  const manifestRows = [
-    [
-      "public_id",
-      "support_reference",
-      "inventory_status",
-      "destination",
-      "asset_path",
-      "asset_sha256",
-    ]
-      .map(csvCell)
-      .join(","),
+  const { data: rpcData, error: rpcError } =
+    await supabase.rpc(
+      "admin_complete_batch_printing",
+      {
+        p_operation_key: operationKey,
+        p_batch_id: batch.id,
+        p_external_print_confirmed: true,
+      },
+    );
 
-    ...rows.map((row) => {
-      const destination =
-        row.inventory_status === "voided"
-          ? ""
-          : `${baseUrl}/q/${row.public_id}`;
+  if (rpcError) {
+    // A network error can leave the client uncertain about the
+    // outcome. Re-read the batch before reporting a final failure.
+    const { data: refreshedBatch, error: refreshError } =
+      await supabase
+        .from("qr_batches")
+        .select("id, status")
+        .eq("id", batch.id)
+        .maybeSingle();
 
-      return [
-        row.public_id,
-        row.support_reference,
-        row.inventory_status,
-        destination,
-        row.asset_path ?? "",
-        row.asset_sha256 ?? "",
-      ]
-        .map(csvCell)
-        .join(",");
-    }),
-  ];
-
-  const manifest = Buffer.from(
-    `${manifestRows.join("\n")}\n`,
-    "utf8",
-  );
-
-  const manifestSha256 = sha256(manifest);
-
-  const manifestPath =
-    `batches/${batchId}/${originHash}/manifest.csv`;
-
-  const storage = supabase.storage.from(BUCKET);
-
-  const { error: uploadError } = await storage.upload(
-    manifestPath,
-    manifest,
-    {
-      contentType: "text/csv",
-      cacheControl: "3600",
-    },
-  );
-
-  if (uploadError) {
-    // A previous request may already have uploaded the object.
-    // Verify exact content instead of overwriting it.
-    const { data: existingFile, error: downloadError } =
-      await storage.download(manifestPath);
-
-    if (downloadError || !existingFile) {
+    if (
+      refreshError ||
+      !refreshedBatch ||
+      refreshedBatch.status !== "printed"
+    ) {
       throw new Error(
-        `Manifest upload failed: ${uploadError.message}. Existing manifest could not be verified: ${downloadError?.message ?? "not found"}.`,
+        `Batch printing result could not be confirmed: ${rpcError.message}. Inspect the batch before retrying.`,
       );
     }
 
-    const existingBuffer = Buffer.from(
-      await existingFile.arrayBuffer(),
-    );
+    revalidatePath("/admin");
 
-    if (sha256(existingBuffer) !== manifestSha256) {
+    return {
+      status: "success",
+      message:
+        "The batch is confirmed as printed in the database. Refresh the page to verify its inventory counts.",
+    };
+  }
+
+  const result = rpcData as {
+    batch_id?: string;
+    status?: string;
+    total_count?: number;
+    newly_printed_count?: number;
+    previously_printed_count?: number;
+    voided_count?: number;
+  } | null;
+
+  if (
+    !result ||
+    result.batch_id !== batch.id ||
+    result.status !== "printed" ||
+    result.total_count !== batch.planned_count
+  ) {
+    // Do not assume failure or success from an unexpected response.
+    const { data: refreshedBatch, error: refreshError } =
+      await supabase
+        .from("qr_batches")
+        .select("id, status")
+        .eq("id", batch.id)
+        .maybeSingle();
+
+    if (
+      refreshError ||
+      !refreshedBatch ||
+      refreshedBatch.status !== "printed"
+    ) {
       throw new Error(
-        "An existing manifest at the expected path has different content. It was not overwritten.",
+        "The database returned an unexpected printing result. Inspect the batch before retrying.",
       );
     }
   }
 
+  revalidatePath("/admin");
+
   return {
-    path: manifestPath,
-    sha256: manifestSha256,
+    status: "success",
+    message:
+      `Batch ${batch.batch_code} marked printed. ` +
+      `${result?.newly_printed_count ?? printReadyCount} QR identities updated; ` +
+      `${result?.voided_count ?? voidedCount} voided. ` +
+      "Refresh the page to verify the final inventory.",
   };
 }
 
@@ -426,33 +450,26 @@ export async function transitionQrBatch(
 
   const action = String(
     formData.get("action") ?? "",
-  ).trim();
+  ).trim() as BatchAction;
 
   const reason = String(
     formData.get("reason") ?? "",
   ).trim();
 
-  const externalChecksConfirmed =
-    formData.get("externalChecksConfirmed") === "on";
+  const physicalPrintConfirmed =
+    formData.get("physicalPrintConfirmed") === "on";
 
   if (!isUuid(batchId)) {
-    return {
-      status: "error",
-      message: "Invalid QR batch ID.",
-    };
+    return errorState("Invalid QR batch ID.");
   }
 
   if (!isUuid(operationKey)) {
-    return {
-      status: "error",
-      message:
-        "Invalid operation token. Refresh the admin page and retry.",
-    };
+    return errorState(
+      "Invalid operation token. Refresh the admin page and retry.",
+    );
   }
 
-  const allowedActions = [
-    "quality_check",
-    "approve_print",
+  const allowedActions: BatchAction[] = [
     "mark_printed",
     "close",
     "set_inventory_hold",
@@ -461,10 +478,7 @@ export async function transitionQrBatch(
   ];
 
   if (!allowedActions.includes(action)) {
-    return {
-      status: "error",
-      message: "Unsupported batch action.",
-    };
+    return errorState("Unsupported batch action.");
   }
 
   if (
@@ -475,101 +489,74 @@ export async function transitionQrBatch(
     ].includes(action) &&
     (!reason || reason.length > 1000)
   ) {
-    return {
-      status: "error",
-      message:
-        "A reason of up to 1,000 characters is required for hold changes.",
-    };
+    return errorState(
+      "A reason of up to 1,000 characters is required for hold changes.",
+    );
   }
 
   if (
-    ["quality_check", "mark_printed"].includes(action) &&
-    !externalChecksConfirmed
+    action === "mark_printed" &&
+    !physicalPrintConfirmed
   ) {
-    return {
-      status: "error",
-      message:
-        "Confirm the required physical/external checks before continuing.",
-    };
+    return errorState(
+      "Confirm that the remaining print-ready stands in this entire batch have physically been printed.",
+    );
   }
 
   try {
     const supabase = await requireActiveAdmin();
 
-    const { data: batch, error: batchError } = await supabase
-      .from("qr_batches")
-      .select(
-        "id, batch_code, status, hold_level, planned_count, is_test",
-      )
-      .eq("id", batchId)
-      .maybeSingle();
+    const { data: batchData, error: batchError } =
+      await supabase
+        .from("qr_batches")
+        .select(
+          "id, batch_code, status, hold_level, planned_count, is_test",
+        )
+        .eq("id", batchId)
+        .maybeSingle();
 
-    if (batchError || !batch) {
+    if (batchError || !batchData) {
       throw new Error(
         "The selected QR batch could not be found.",
       );
     }
 
-    const testBatch = isTestBatch({
-      batch_code: batch.batch_code,
-      is_test: batch.is_test === true,
-    });
+    const batch = batchData as BatchRecord;
 
-    const productionActions = [
-      "quality_check",
-      "approve_print",
-      "mark_printed",
-      "close",
-    ];
+    if (action === "mark_printed") {
+      const result = await completeBatchPrinting(
+        supabase,
+        batch,
+        operationKey,
+      );
+
+      return result;
+    }
 
     if (
-      testBatch &&
-      productionActions.includes(action)
+      isTestBatch(batch) &&
+      action === "close"
     ) {
       throw new Error(
-        "Test batches cannot enter the production print lifecycle.",
+        "Test batches cannot enter the commercial batch closure workflow.",
       );
     }
 
-    let manifestPath: string | null = null;
-    let manifestSha256: string | null = null;
-
-    if (action === "quality_check") {
-      if (
-        batch.status !== "generated" ||
-        batch.hold_level !== "none"
-      ) {
-        throw new Error(
-          "Only an unheld generated batch can enter quality check.",
-        );
-      }
-
-      const manifest = await createOrVerifyManifest(
-        supabase,
-        batchId,
-        batch.planned_count,
-        batch.batch_code,
-        batch.is_test === true,
-      );
-
-      manifestPath = manifest.path;
-      manifestSha256 = manifest.sha256;
-    }
-
-    const { data: transitionResult, error: transitionError } =
-      await supabase.rpc(
-        "admin_transition_qr_batch",
-        {
-          p_operation_key: operationKey,
-          p_batch_id: batchId,
-          p_action: action,
-          p_manifest_path: manifestPath,
-          p_manifest_sha256: manifestSha256,
-          p_external_checks_confirmed:
-            externalChecksConfirmed,
-          p_reason: reason || null,
-        },
-      );
+    const {
+      data: transitionResult,
+      error: transitionError,
+    } = await supabase.rpc(
+      "admin_transition_qr_batch",
+      {
+        p_operation_key: operationKey,
+        p_batch_id: batchId,
+        p_action: action,
+        p_manifest_path: null,
+        p_manifest_sha256: null,
+        p_external_checks_confirmed: false,
+        p_reason: reason || null,
+      },
+    );
 
     if (transitionError) {
       throw new Error(transitionError.message);
@@ -594,9 +581,6 @@ export async function transitionQrBatch(
     revalidatePath("/admin");
 
     const labels: Record<string, string> = {
-      quality_check: "Quality check completed.",
-      approve_print: "Batch approved for printing.",
-      mark_printed: "Batch marked as physically printed.",
       close: "Batch closed.",
       set_inventory_hold: "Inventory hold applied.",
       set_security_hold: "Security hold applied.",
@@ -611,12 +595,10 @@ export async function transitionQrBatch(
         `Hold: ${result.hold_level ?? "unknown"}.`,
     };
   } catch (error) {
-    return {
-      status: "error",
-      message:
-        error instanceof Error
-          ? error.message
-          : "QR batch transition failed unexpectedly.",
-    };
+    return errorState(
+      error instanceof Error
+        ? error.message
+        : "QR batch operation failed unexpectedly.",
+    );
   }
 }

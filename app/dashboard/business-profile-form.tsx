@@ -30,14 +30,19 @@ type Props = {
   business: BusinessProfile;
 };
 
-const MAX_LOGO_SIZE = 2 * 1024 * 1024;
+const MAX_LOGO_SIZE = 10 * 1024 * 1024;
+const MAX_LOGO_DIMENSION = 800;
+const MAX_LOGO_PIXELS = 40_000_000;
 
-const LOGO_TYPES: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "image/avif": "avif",
-};
+const LOGO_TARGET_SIZE = 50 * 1024;
+const LOGO_SOFT_MAX_SIZE = 80 * 1024;
+
+const ACCEPTED_LOGO_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+]);
 
 const KNOWN_LABELS: Record<string, string> = {
   instagram: "Instagram",
@@ -112,6 +117,188 @@ function isValidHttpsUrl(value: string): boolean {
   }
 }
 
+function canvasToWebp(
+  canvas: HTMLCanvasElement,
+  quality: number
+): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          reject(new Error("Unable to process the selected logo."));
+          return;
+        }
+
+        if (blob.type !== "image/webp") {
+          reject(
+            new Error(
+              "Your browser cannot create WebP images. Please use an updated browser."
+            )
+          );
+          return;
+        }
+
+        resolve(blob);
+      },
+      "image/webp",
+      quality
+    );
+  });
+}
+
+function formatImageSize(bytes: number): string {
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+async function optimizeBusinessLogo(source: File): Promise<File> {
+  if (typeof createImageBitmap !== "function") {
+    throw new Error(
+      "Your browser does not support automatic image optimization. Please use an updated browser."
+    );
+  }
+
+  let bitmap: ImageBitmap | null = null;
+
+  try {
+    bitmap = await createImageBitmap(source);
+
+    const originalWidth = bitmap.width;
+    const originalHeight = bitmap.height;
+
+    if (
+      originalWidth < 1 ||
+      originalHeight < 1 ||
+      originalWidth * originalHeight > MAX_LOGO_PIXELS
+    ) {
+      throw new Error(
+        "This image has unusually large dimensions. Please choose a smaller image."
+      );
+    }
+
+    const longestSide = Math.max(originalWidth, originalHeight);
+    const firstDimension = Math.min(longestSide, MAX_LOGO_DIMENSION);
+
+    const dimensionCandidates = [
+      ...new Set(
+        [1, 0.9, 0.8, 0.7].map((factor) =>
+          Math.max(
+            Math.min(firstDimension, 160),
+            Math.round(firstDimension * factor)
+          )
+        )
+      ),
+    ];
+
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { alpha: true });
+
+    if (!context) {
+      throw new Error("Unable to initialize image processing.");
+    }
+
+    const qualities = [0.92, 0.88, 0.84, 0.8];
+
+    let preferredFallback: Blob | null = null;
+    let smallestOutput: Blob | null = null;
+
+    for (const maxDimension of dimensionCandidates) {
+      const scale = Math.min(1, maxDimension / longestSide);
+
+      const outputWidth = Math.max(
+        1,
+        Math.round(originalWidth * scale)
+      );
+
+      const outputHeight = Math.max(
+        1,
+        Math.round(originalHeight * scale)
+      );
+
+      canvas.width = outputWidth;
+      canvas.height = outputHeight;
+
+      context.clearRect(0, 0, outputWidth, outputHeight);
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = "high";
+
+      context.drawImage(
+        bitmap,
+        0,
+        0,
+        outputWidth,
+        outputHeight
+      );
+
+      let dimensionFallback: Blob | null = null;
+
+      for (const quality of qualities) {
+        const output = await canvasToWebp(canvas, quality);
+
+        if (!smallestOutput || output.size < smallestOutput.size) {
+          smallestOutput = output;
+        }
+
+        if (output.size <= LOGO_TARGET_SIZE) {
+          const baseName =
+            source.name.replace(/\.[^.]+$/, "").replace(
+              /[^a-zA-Z0-9_-]/g,
+              "-"
+            ) || "business-logo";
+
+          return new File(
+            [output],
+            `${baseName}.webp`,
+            {
+              type: "image/webp",
+              lastModified: Date.now(),
+            }
+          );
+        }
+
+        if (
+          output.size <= LOGO_SOFT_MAX_SIZE &&
+          !dimensionFallback
+        ) {
+          dimensionFallback = output;
+        }
+      }
+
+      if (!preferredFallback && dimensionFallback) {
+        preferredFallback = dimensionFallback;
+      }
+    }
+
+    const finalOutput = preferredFallback ?? smallestOutput;
+
+    if (!finalOutput) {
+      throw new Error("Unable to generate the optimized logo.");
+    }
+
+    const baseName =
+      source.name.replace(/\.[^.]+$/, "").replace(
+        /[^a-zA-Z0-9_-]/g,
+        "-"
+      ) || "business-logo";
+
+    return new File(
+      [finalOutput],
+      `${baseName}.webp`,
+      {
+        type: "image/webp",
+        lastModified: Date.now(),
+      }
+    );
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error;
+    }
+
+    throw new Error("Unable to decode or optimize the selected image.");
+  } finally {
+    bitmap?.close();
+  }
+}
+
 export default function BusinessProfileForm({ business }: Props) {
   const [businessName, setBusinessName] = useState(business.business_name);
   const [description, setDescription] = useState(business.description ?? "");
@@ -122,14 +309,18 @@ export default function BusinessProfileForm({ business }: Props) {
   const [googleReviewUrl, setGoogleReviewUrl] = useState(
     business.google_review_url ?? ""
   );
+
   const [websiteUrl, setWebsiteUrl] = useState(business.website_url ?? "");
+
   const [socialLinks, setSocialLinks] = useState<SocialLink[]>(() =>
     initialSocialLinks(business.social_links)
   );
 
   const [logoPath, setLogoPath] = useState(business.logo_path);
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [processingLogo, setProcessingLogo] = useState(false);
   const [removeLogo, setRemoveLogo] = useState(false);
+
   const [selectedPreviewUrl, setSelectedPreviewUrl] = useState<string | null>(
     null
   );
@@ -201,18 +392,13 @@ export default function BusinessProfileForm({ business }: Props) {
     setSocialLinks((current) => current.filter((link) => link.id !== id));
   }
 
-  function handleLogoSelection(file: File | undefined) {
+  async function handleLogoSelection(file: File | undefined) {
     setMessage("");
 
     if (!file) return;
 
-    if (!Object.hasOwn(LOGO_TYPES, file.type)) {
+    if (!ACCEPTED_LOGO_TYPES.has(file.type)) {
       setMessage("Choose a JPEG, PNG, WebP or AVIF image.");
-      return;
-    }
-
-    if (file.size > MAX_LOGO_SIZE) {
-      setMessage("Your logo must be 2 MB or smaller.");
       return;
     }
 
@@ -221,17 +407,43 @@ export default function BusinessProfileForm({ business }: Props) {
       return;
     }
 
-    // Release the previous preview before creating another one.
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
+    if (file.size > MAX_LOGO_SIZE) {
+      setMessage("Your original logo must be 10 MB or smaller.");
+      return;
     }
 
-    const objectUrl = URL.createObjectURL(file);
-    previewUrlRef.current = objectUrl;
+    setProcessingLogo(true);
+    setMessage("Optimizing your logo...");
 
-    setSelectedPreviewUrl(objectUrl);
-    setLogoFile(file);
-    setRemoveLogo(false);
+    try {
+      const optimizedFile = await optimizeBusinessLogo(file);
+
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+
+      const objectUrl = URL.createObjectURL(optimizedFile);
+      previewUrlRef.current = objectUrl;
+
+      setSelectedPreviewUrl(objectUrl);
+      setLogoFile(optimizedFile);
+      setRemoveLogo(false);
+
+      setMessage(
+        `Logo optimized successfully. Final size: ${formatImageSize(
+          optimizedFile.size
+        )}.`
+      );
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Unable to optimize the selected logo."
+      );
+    } finally {
+      setProcessingLogo(false);
+    }
   }
 
   function clearSelectedLogo() {
@@ -323,22 +535,24 @@ export default function BusinessProfileForm({ business }: Props) {
       const previousLogoPath = logoPath;
       let nextLogoPath = removeLogo ? null : logoPath;
 
-      // Upload a new logo first, using a unique object path.
+      // Upload the optimized WebP logo first, using a unique object path.
       if (logoFile) {
-        const extension = LOGO_TYPES[logoFile.type];
-
-        if (!extension) {
-          throw new Error("Unsupported logo image format.");
+        if (
+          logoFile.type !== "image/webp" ||
+          logoFile.size === 0 ||
+          logoFile.size > MAX_LOGO_SIZE
+        ) {
+          throw new Error("The optimized logo file is invalid.");
         }
 
         const newPath =
-          `business-logos/${business.id}/${crypto.randomUUID()}.${extension}`;
+          `business-logos/${business.id}/${crypto.randomUUID()}.webp`;
 
         const { error: uploadError } = await supabase.storage
           .from("public-assets")
           .upload(newPath, logoFile, {
             cacheControl: "31536000",
-            contentType: logoFile.type,
+            contentType: "image/webp",
             upsert: false,
           });
 
@@ -470,7 +684,8 @@ export default function BusinessProfileForm({ business }: Props) {
           <h3 className="text-sm font-semibold">Business logo</h3>
           <p className="mt-1 text-xs leading-5 text-gray-600">
             Upload your business logo to display it on your public QR page.
-            JPEG, PNG, WebP or AVIF. Maximum size: 2 MB.
+            JPEG, PNG, WebP or AVIF. Original file limit: 10 MB.
+            Images are automatically optimized to lightweight WebP.
           </p>
 
           {(selectedPreviewUrl || (!removeLogo && currentLogoUrl)) && (
@@ -512,7 +727,11 @@ export default function BusinessProfileForm({ business }: Props) {
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/avif"
                 className="sr-only"
-                disabled={loading || business.business_status === "retired"}
+                disabled={
+                  loading ||
+                  processingLogo ||
+                  business.business_status === "retired"
+                }
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
@@ -525,7 +744,7 @@ export default function BusinessProfileForm({ business }: Props) {
               <button
                 type="button"
                 onClick={clearSelectedLogo}
-                disabled={loading}
+                disabled={loading || processingLogo}
                 className="text-sm text-gray-600 underline disabled:opacity-50"
               >
                 Cancel selection
@@ -536,7 +755,11 @@ export default function BusinessProfileForm({ business }: Props) {
               <button
                 type="button"
                 onClick={requestLogoRemoval}
-                disabled={loading || business.business_status === "retired"}
+                disabled={
+                  loading ||
+                  processingLogo ||
+                  business.business_status === "retired"
+                }
                 className="text-sm text-red-700 underline disabled:opacity-50"
               >
                 Remove logo
@@ -547,7 +770,7 @@ export default function BusinessProfileForm({ business }: Props) {
               <button
                 type="button"
                 onClick={() => setRemoveLogo(false)}
-                disabled={loading}
+                disabled={loading || processingLogo}
                 className="text-sm text-gray-600 underline disabled:opacity-50"
               >
                 Keep current logo
@@ -735,10 +958,18 @@ export default function BusinessProfileForm({ business }: Props) {
 
         <button
           type="submit"
-          disabled={loading || business.business_status === "retired"}
+          disabled={
+            loading ||
+            processingLogo ||
+            business.business_status === "retired"
+          }
           className="rounded-lg bg-black px-5 py-3 text-sm text-white disabled:opacity-50"
         >
-          {loading ? "Saving..." : "Save business profile"}
+          {processingLogo
+            ? "Optimizing image..."
+            : loading
+              ? "Saving..."
+              : "Save business profile"}
         </button>
 
         {message && (

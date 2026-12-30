@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
+import ReviewExperience from "./review-experience";
 import "./qr-page.module.css";
 
 export const metadata: Metadata = {
@@ -27,6 +28,8 @@ type ResolverResponse = {
     website_url?: unknown;
     social_links?: unknown;
     logo_path?: unknown;
+    review_experience_mode?: unknown;
+    private_feedback_enabled?: unknown;
   };
 };
 
@@ -41,6 +44,8 @@ type PublicBusiness = {
   website_url: string | null;
   social_links: Record<string, unknown> | null;
   logo_url: string | null;
+  review_experience_mode: "direct" | "guided";
+  private_feedback_enabled: boolean;
 };
 
 const PUBLIC_ID_PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
@@ -225,7 +230,7 @@ function SocialIcon({ platform }: { platform: SocialKey }) {
     case "pinterest":
       return (
         <svg {...common}>
-          <path d="M12 2a10 10 0 0 0-3.6 19.3c0-.8 0-1.8.2-2.7l1.3-5.5s-.3-.6-.3-1.5c0-1.4.8-2.5 1.9-2.5.9 0 1.3.7 1.3 1.5 0 .9-.6 2.2-.9 3.4-.3 1 .5 1.8 1.5 1.8 1.8 0 3.2-1.9 3.2-4.6 0-2.4-1.7-4.1-4.2-4.1-2.9 0-4.6 2.2-4.6 4.4 0 .9.3 1.8.8 2.3.2.2.2.3.1.6l-.3 1c-.1.3-.3.4-.6.3-1.3-.6-2.1-2.3-2.1-3.9 0-3.2 2.7-6.2 7.2-6.2 3.8 0 6.7 2.7 6.7 6.3 0 3.8-2.4 6.9-5.8 6.9-1.1 0-2.2-.6-2.6-1.2l-.7 2.7c-.2 1-.9 2-1.3 2.7A10 10 0 1 0 12 2Z" />
+          <path d="M12 2a10 10 0 0 0-3.6 19.3c0-.8 0-1.8.2-2.7l1.3-5.5s-.3-.6-.3-1.5c0-1.4.8-2.5 1.9-2.5.9 0 1.3.7 1.3 1.5 0 .9-.6 2.2-.9 3.4-.3 1 .5 1.8 1.5 1.8 1.8 0 3.2-1.9 3.2-4.6 0-2.4-1.7-4.1-4.2-4.1-2.9 0-4.6 2.2-4.6 4.4 0 .9.3 1.8.8 2.3.2.2.2.3.1.6l-.3 1c-.1.3-.3.4-.6.3-1.3-.6-2.1-2.3-2.1-3.9 0-3.2 2.7-6.2 7.2-6.2 3.8 0 6.7 2.7 6.7 6.3 0 3.8-2.4 6.9-5.8 6.9-1.1 0-2.2-.3-2.6-1.2l-.7 2.7c-.2 1-.9 2-1.3 2.7A10 10 0 1 0 12 2Z" />
         </svg>
       );
   }
@@ -255,7 +260,13 @@ function StatusPage({
   );
 }
 
-function BusinessPage({ business }: { business: PublicBusiness }) {
+function BusinessPage({
+  business,
+  publicId,
+}: {
+  business: PublicBusiness;
+  publicId: string;
+}) {
   const phone = safePhone(business.phone);
   const whatsappUrl = safeWhatsAppUrl(business.whatsapp_number);
   const mapsUrl = safeMapsUrl(business.maps_url);
@@ -292,24 +303,12 @@ function BusinessPage({ business }: { business: PublicBusiness }) {
         </section>
 
         {reviewUrl && (
-          <section className="qr-review-section">
-            <a
-              className="qr-action qr-action-primary"
-              href={reviewUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <span className="qr-review-copy">
-                <small className="qr-review-kicker">YOUR FEEDBACK MATTERS</small>
-                <strong>We’d love to hear from you.</strong>
-                <small>Share your experience with a Google review.</small>
-                <span className="qr-review-button">
-                  Write a review <span aria-hidden="true">↗</span>
-                </span>
-              </span>
-              <span className="qr-review-decoration" aria-hidden="true">✳</span>
-            </a>
-          </section>
+          <ReviewExperience
+            publicId={publicId}
+            googleReviewUrl={reviewUrl}
+            reviewExperienceMode={business.review_experience_mode}
+            privateFeedbackEnabled={business.private_feedback_enabled}
+          />
         )}
 
         <section className="qr-actions" aria-label="Business contact options">
@@ -587,8 +586,15 @@ export default async function PublicQrPage({
     ? supabase.storage.from("public-assets").getPublicUrl(logoPath).data.publicUrl
     : null;
 
+  const reviewExperienceMode =
+    raw.review_experience_mode === "guided" ? "guided" : "direct";
+
+  const privateFeedbackEnabled =
+    raw.private_feedback_enabled === true;
+
   return (
     <BusinessPage
+      publicId={id}
       business={{
         business_name: businessName,
         description: textOrNull(raw.description),
@@ -605,6 +611,8 @@ export default async function PublicQrPage({
             ? (raw.social_links as Record<string, unknown>)
             : null,
         logo_url: logoUrl,
+        review_experience_mode: reviewExperienceMode,
+        private_feedback_enabled: privateFeedbackEnabled,
       }}
     />
   );

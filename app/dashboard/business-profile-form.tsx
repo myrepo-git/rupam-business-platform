@@ -319,7 +319,6 @@ export default function BusinessProfileForm({ business }: Props) {
   const [logoPath, setLogoPath] = useState(business.logo_path);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [processingLogo, setProcessingLogo] = useState(false);
-  const [removeLogo, setRemoveLogo] = useState(false);
 
   const [selectedPreviewUrl, setSelectedPreviewUrl] = useState<string | null>(
     null
@@ -428,7 +427,6 @@ export default function BusinessProfileForm({ business }: Props) {
 
       setSelectedPreviewUrl(objectUrl);
       setLogoFile(optimizedFile);
-      setRemoveLogo(false);
 
       setMessage(
         `Logo optimized successfully. Final size: ${formatImageSize(
@@ -451,14 +449,6 @@ export default function BusinessProfileForm({ business }: Props) {
     setLogoFile(null);
     setMessage("");
   }
-
-  function requestLogoRemoval() {
-    clearPreviewUrl();
-    setLogoFile(null);
-    setRemoveLogo(true);
-    setMessage("Logo removal selected. Save the profile to confirm.");
-  }
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
@@ -533,8 +523,7 @@ export default function BusinessProfileForm({ business }: Props) {
 
     try {
       const previousLogoPath = logoPath;
-      let nextLogoPath = removeLogo ? null : logoPath;
-
+let nextLogoPath = logoPath;
       // Upload the optimized WebP logo first, using a unique object path.
       if (logoFile) {
         if (
@@ -594,7 +583,6 @@ export default function BusinessProfileForm({ business }: Props) {
       setLogoPath(nextLogoPath);
       setLogoFile(null);
       clearPreviewUrl();
-      setRemoveLogo(false);
 
       // Delete the old logo only after the profile update succeeds.
       if (previousLogoPath && previousLogoPath !== nextLogoPath) {
@@ -679,105 +667,72 @@ export default function BusinessProfileForm({ business }: Props) {
           />
         </div>
 
-        {/* Smart QR Pro business logo */}
-        <div className="rounded-xl border border-gray-200 p-4">
-          <h3 className="text-sm font-semibold">Business logo</h3>
-          <p className="mt-1 text-xs leading-5 text-gray-600">
-            Upload your business logo to display it on your public QR page.
-            JPEG, PNG, WebP or AVIF. Original file limit: 10 MB.
-            Images are automatically optimized to lightweight WebP.
-          </p>
+{/* Smart QR Pro business logo */}
+<div className="rounded-xl border border-gray-200 p-4">
+  <h3 className="text-sm font-semibold">Business logo</h3>
 
-          {(selectedPreviewUrl || (!removeLogo && currentLogoUrl)) && (
-            <div className="mt-4 flex items-center gap-4">
-              <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-gray-50 p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={selectedPreviewUrl || currentLogoUrl || ""}
-                  alt="Business logo preview"
-                  className="h-full w-full object-contain"
-                />
-              </div>
+  <p className="mt-1 text-xs leading-5 text-gray-600">
+    Upload your business logo to display it on your public QR page.
+    JPEG, PNG, WebP or AVIF. Original file limit: 10 MB.
+    Images are automatically optimized to lightweight WebP.
+    Uploading a new logo automatically replaces the previous one.
+  </p>
 
-              <div className="min-w-0">
-                <p className="text-sm font-medium">
-                  {selectedPreviewUrl ? "New logo preview" : "Current logo"}
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  {logoFile
-                    ? logoFile.name
-                    : "Your saved business logo"}
-                </p>
-              </div>
-            </div>
-          )}
+  {selectedPreviewUrl || currentLogoUrl ? (
+    <div className="mt-4 flex items-center gap-4">
+      <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border bg-gray-50 p-2">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={selectedPreviewUrl || currentLogoUrl || ""}
+          alt="Business logo preview"
+          className="h-full w-full object-contain"
+        />
+      </div>
 
-          {removeLogo && (
-            <p className="mt-3 text-sm text-amber-700">
-              Logo removal is selected. Save the profile to confirm.
-            </p>
-          )}
+      <div className="min-w-0">
+        <p className="text-sm font-medium">
+          {selectedPreviewUrl ? "New logo preview" : "Current logo"}
+        </p>
+        <p className="mt-1 text-xs text-gray-500">
+          {logoFile ? logoFile.name : "Your saved business logo"}
+        </p>
+      </div>
+    </div>
+  ) : null}
 
-          <div className="mt-4 flex flex-wrap items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50">
-              {logoFile || (logoPath && !removeLogo)
-                ? "Choose another logo"
-                : "Upload logo"}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                className="sr-only"
-                disabled={
-                  loading ||
-                  processingLogo ||
-                  business.business_status === "retired"
-                }
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = "";
-                  handleLogoSelection(file);
-                }}
-              />
-            </label>
+  <div className="mt-4 flex flex-wrap items-center gap-3">
+    <label className="inline-flex cursor-pointer items-center rounded-lg border px-4 py-2 text-sm font-medium hover:bg-gray-50">
+      {logoFile || logoPath ? "Change logo" : "Upload logo"}
 
-            {logoFile && (
-              <button
-                type="button"
-                onClick={clearSelectedLogo}
-                disabled={loading || processingLogo}
-                className="text-sm text-gray-600 underline disabled:opacity-50"
-              >
-                Cancel selection
-              </button>
-            )}
+      <input
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif"
+        className="sr-only"
+        disabled={
+          loading ||
+          processingLogo ||
+          business.business_status === "retired"
+        }
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          handleLogoSelection(file);
+        }}
+      />
+    </label>
 
-            {logoPath && !removeLogo && !logoFile && (
-              <button
-                type="button"
-                onClick={requestLogoRemoval}
-                disabled={
-                  loading ||
-                  processingLogo ||
-                  business.business_status === "retired"
-                }
-                className="text-sm text-red-700 underline disabled:opacity-50"
-              >
-                Remove logo
-              </button>
-            )}
-
-            {removeLogo && (
-              <button
-                type="button"
-                onClick={() => setRemoveLogo(false)}
-                disabled={loading || processingLogo}
-                className="text-sm text-gray-600 underline disabled:opacity-50"
-              >
-                Keep current logo
-              </button>
-            )}
-          </div>
-        </div>
+    {logoFile && (
+      <button
+        type="button"
+        onClick={clearSelectedLogo}
+        disabled={loading || processingLogo}
+        className="text-sm text-gray-600 underline disabled:opacity-50"
+      >
+        Cancel selection
+      </button>
+    )}
+  </div>
+</div>
 
         <div>
           <label className="text-sm font-medium" htmlFor="phone">

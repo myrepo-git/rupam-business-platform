@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef, useState } from "react";
@@ -22,24 +21,22 @@ const COPY = {
     reviewTitle: "We'd love to hear from you.",
     reviewDescription: "Share your honest experience on Google.",
     reviewButton: "Write a Google review",
-    modalTitle: "How would you like to continue?",
-    modalDescription:
-      "Choose how you would like to share your experience.",
-    googleOption: "Continue with Google",
-    privateOption: "Continue with private feedback",
-    privateTitle: "Share private feedback",
+    modalTitle: "How was your experience?",
+    modalDescription: "Tap a face to continue.",
+    googleOption: "Share feedback",
+    privateOption: "Help us improve",
+    privateTitle: "Help us improve",
     privateDescription:
-      "Your feedback goes directly to the business and is not posted publicly.",
+      "Tell us what didn’t go well. We’ll use your feedback to get better.",
     ratingLabel: "Rate your experience",
-    commentLabel: "Anything you'd like the business to know? (Optional)",
-    commentPlaceholder: "Tell us about your experience...",
-    submit: "Send private feedback",
+    commentLabel: "What could we do better? (Optional)",
+    commentPlaceholder: "Share a few details...",
+    submit: "Send feedback",
     submitting: "Sending...",
     back: "Back",
     close: "Close",
     successTitle: "Thank you for your feedback.",
-    successDescription:
-      "Your private feedback has been sent to the business.",
+    successDescription: "Your feedback has been sent.",
     error: "We couldn't send your feedback. Please try again.",
     required: "Please select a rating.",
     stars: ["1 star", "2 stars", "3 stars", "4 stars", "5 stars"],
@@ -50,23 +47,22 @@ const COPY = {
     reviewTitle: "আপনার অভিজ্ঞতা জানাতে পারেন।",
     reviewDescription: "Google-এ আপনার সৎ অভিজ্ঞতা শেয়ার করুন।",
     reviewButton: "Google-এ রিভিউ লিখুন",
-    modalTitle: "আপনি কীভাবে এগোতে চান?",
-    modalDescription: "আপনার অভিজ্ঞতা জানানোর জন্য একটি উপায় বেছে নিন।",
-    googleOption: "Google-এর মাধ্যমে এগিয়ে যান",
-    privateOption: "ব্যক্তিগত মতামত জানান",
-    privateTitle: "ব্যক্তিগত মতামত জানান",
+    modalTitle: "আপনার অভিজ্ঞতা কেমন ছিল?",
+    modalDescription: "একটি ইমোজি চাপুন।",
+    googleOption: "মতামত শেয়ার করুন",
+    privateOption: "আমাদের উন্নত করতে সাহায্য করুন",
+    privateTitle: "আমাদের উন্নত করতে সাহায্য করুন",
     privateDescription:
-      "আপনার মতামত সরাসরি ব্যবসার মালিকের কাছে যাবে। এটি প্রকাশ্যে পোস্ট হবে না।",
+      "কী ভালো হয়নি তা জানান। আপনার মতামত দিয়ে আমরা আরও ভালো হব।",
     ratingLabel: "আপনার অভিজ্ঞতাকে রেটিং দিন",
-    commentLabel: "ব্যবসার মালিককে কিছু জানাতে চান? (ঐচ্ছিক)",
-    commentPlaceholder: "আপনার অভিজ্ঞতা লিখুন...",
-    submit: "ব্যক্তিগত মতামত পাঠান",
+    commentLabel: "আমরা কী আরও ভালো করতে পারি? (ঐচ্ছিক)",
+    commentPlaceholder: "কিছু বিস্তারিত লিখুন...",
+    submit: "মতামত পাঠান",
     submitting: "পাঠানো হচ্ছে...",
     back: "ফিরে যান",
     close: "বন্ধ করুন",
     successTitle: "আপনার মতামতের জন্য ধন্যবাদ।",
-    successDescription:
-      "আপনার ব্যক্তিগত মতামত ব্যবসার কাছে পাঠানো হয়েছে।",
+    successDescription: "আপনার মতামত পাঠানো হয়েছে।",
     error: "মতামত পাঠানো যায়নি। আবার চেষ্টা করুন।",
     required: "অনুগ্রহ করে একটি রেটিং দিন।",
     stars: ["১ স্টার", "২ স্টার", "৩ স্টার", "৪ স্টার", "৫ স্টার"],
@@ -204,48 +200,65 @@ export default function ReviewExperience({
           ×
         </button>
 
+        {/* ===== CHOICES VIEW ===== */}
         {!submitted && modalView === "choices" && (
-          <div className="space-y-5 pt-3">
-            <div className="pr-8">
+          <div className="space-y-6 pt-3">
+            <div className="pr-8 text-center">
               <h2
                 id="qr-review-modal-title"
                 className="text-xl font-semibold text-[#29241f]"
               >
                 {copy.modalTitle}
               </h2>
-
               <p className="mt-2 text-sm leading-6 text-[#777068]">
                 {copy.modalDescription}
               </p>
             </div>
 
-            {googleReviewUrl && (
-              <a
-                href={googleReviewUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setModalOpen(false)}
-                className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#b94330] px-4 py-3 text-center text-sm font-semibold text-white transition hover:bg-[#9f3829]"
-              >
-                {copy.googleOption}
-              </a>
-            )}
+            <div className="flex items-center justify-center gap-6">
+              {/* Smile → Google */}
+              {googleReviewUrl && (
+                <a
+                  href={googleReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setModalOpen(false)}
+                  className="flex flex-col items-center gap-2 rounded-2xl border border-[#e8ded3] bg-white px-7 py-5 shadow-sm transition hover:border-[#b94330] hover:bg-[#fff8f6] active:scale-95"
+                  aria-label={copy.googleOption}
+                >
+                  <span className="text-5xl leading-none" aria-hidden="true">
+                    😊
+                  </span>
+                  <span className="text-xs font-semibold text-[#8e4938]">
+                    {copy.googleOption}
+                  </span>
+                </a>
+              )}
 
-            {privateFeedbackEnabled && (
-              <button
-                type="button"
-                onClick={() => {
-                  setModalView("feedback");
-                  setError("");
-                }}
-                className="flex min-h-12 w-full items-center justify-center rounded-xl border border-[#d9cfc3] bg-white px-4 py-3 text-center text-sm font-semibold text-[#39342e] transition hover:border-[#b65a43] hover:bg-[#fbf7f1]"
-              >
-                {copy.privateOption}
-              </button>
-            )}
+              {/* Unsmile → Private feedback */}
+              {privateFeedbackEnabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModalView("feedback");
+                    setError("");
+                  }}
+                  className="flex flex-col items-center gap-2 rounded-2xl border border-[#e8ded3] bg-white px-7 py-5 shadow-sm transition hover:border-[#b94330] hover:bg-[#fff8f6] active:scale-95"
+                  aria-label={copy.privateOption}
+                >
+                  <span className="text-5xl leading-none" aria-hidden="true">
+                    😞
+                  </span>
+                  <span className="text-xs font-semibold text-[#8e4938]">
+                    {copy.privateOption}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         )}
 
+        {/* ===== PRIVATE FEEDBACK FORM ===== */}
         {!submitted && modalView === "feedback" && (
           <div className="space-y-4 pt-3">
             <div className="pr-8">
@@ -339,6 +352,7 @@ export default function ReviewExperience({
           </div>
         )}
 
+        {/* ===== SUCCESS ===== */}
         {submitted && (
           <div role="status" className="space-y-2 py-5">
             <h2
